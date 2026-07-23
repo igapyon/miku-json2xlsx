@@ -45,6 +45,11 @@ npm run smoke:runtime
 
 生成物は `dist/` と `bundle/` に置かれ、Git管理しません。
 
+## 継続的インテグレーション
+
+GitHub ActionsのCIは、pushとpull requestを対象にNode.js 20・24で動作します。
+型検査、unit test、CLI/runtime bundle生成、両bundleのsmoke testを実行します。
+
 ## 設計境界
 
 - product coreとCLIはこのリポジトリで管理します。
