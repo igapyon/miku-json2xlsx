@@ -50,3 +50,21 @@ Installed skill copyのGit commitは、skill directoryがGit checkoutではな�
 - product compatibilityの下限であるNode.js 20とrelease baselineのNode.js 24を検証する
 - 型検査、unit test、CLI/runtime bundle生成、両bundleのsmoke testをCI gateにする
 - GitHub ActionsにはNode.js 24対応majorを使用する
+
+## 2026-07-23 GitHub Release Assets
+
+### Workflow
+
+- `igapyon-miku-soft-developer` maintenance mode
+- `references/10-node-app-workflow.md`
+- `igapyon-repo-conventions`
+
+### Adopted decisions
+
+- CI baselineとrelease asset workflowを分離する
+- GitHub Releaseの公開を標準triggerにする
+- Release公開と手動実行のどちらも`v*` tagの場合だけjobを実行する
+- 公開済みReleaseの補修用に、`v*` tagを明示する手動実行経路を用意する
+- release tagと`package.json`のversionを照合する
+- Node.js 24でtagからbuildとsmoke testを行う
+- version入りのCLI、runtime、sourcesの3成果物だけをReleaseへ添付する
