@@ -34,3 +34,19 @@ Installed skill copyのGit commitは、skill directoryがGit checkoutではな�
 - DOCX固有のmodule registryとruntime adapter
 - Web UIとAgent Skill実装
 - Release workflow。release artifact契約が固まり、明示的に依頼された段階で追加する
+
+## 2026-07-23 GitHub Actions CI Baseline
+
+### Workflow
+
+- `igapyon-miku-soft-developer` maintenance mode
+- `references/10-node-app-workflow.md`
+- `igapyon-miku-scm`
+
+### Adopted decisions
+
+- CI baselineをrelease asset workflowおよびpublish workflowから分離する
+- pushとpull requestでCIを実行する
+- product compatibilityの下限であるNode.js 20とrelease baselineのNode.js 24を検証する
+- 型検査、unit test、CLI/runtime bundle生成、両bundleのsmoke testをCI gateにする
+- GitHub ActionsにはNode.js 24対応majorを使用する
