@@ -1,0 +1,101 @@
+name: Release CLI/runtime bundles
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: Existing v* release tag to rebuild and attach assets to
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-cli-runtime-bundles:
+    if: >-
+      (github.event_name == 'release' &&
+      startsWith(github.event.release.tag_name, 'v')) ||
+      (github.event_name == 'workflow_dispatch' &&
+      startsWith(inputs.tag_name, 'v'))
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve release tag
+        id: release-tag
+        env:
+          RELEASE_EVENT_TAG: ${{ github.event.release.tag_name }}
+          MANUAL_TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          TAG_NAME="${RELEASE_EVENT_TAG:-${MANUAL_TAG}}"
+          case "${TAG_NAME}" in
+            v*) ;;
+            *)
+              echo "Release tag must start with v: ${TAG_NAME}" >&2
+              exit 1
+              ;;
+          esac
+          echo "tag_name=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "TAG_NAME=${TAG_NAME}" >> "${GITHUB_ENV}"
+
+      - name: Check out release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.release-tag.outputs.tag_name }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate release version
+        run: |
+          set -euo pipefail
+          VERSION="${TAG_NAME#v}"
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          case "${VERSION}" in
+            "${PACKAGE_VERSION}"|"${PACKAGE_VERSION}".*) ;;
+            *)
+              echo "Release tag version (${VERSION}) must match package.json version (${PACKAGE_VERSION}) or add a dot suffix such as ${PACKAGE_VERSION}.2." >&2
+              exit 1
+              ;;
+          esac
+          echo "RELEASE_VERSION=${VERSION}" >> "${GITHUB_ENV}"
+
+      - name: Build release bundles
+        run: npm run build:bundle
+
+      - name: Verify release bundle files
+        run: |
+          set -euo pipefail
+          test -s bundle/miku-json2xlsx.mjs
+          test -s bundle/miku-json2xlsx-runtime.mjs
+          test -s bundle/miku-json2xlsx-sources.tgz
+
+      - name: Smoke test CLI bundle
+        run: npm run smoke:bundle
+
+      - name: Smoke test runtime bundle
+        run: npm run smoke:runtime
+
+      - name: Prepare release assets
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          cp bundle/miku-json2xlsx.mjs "release-assets/miku-json2xlsx-${RELEASE_VERSION}.mjs"
+          cp bundle/miku-json2xlsx-runtime.mjs "release-assets/miku-json2xlsx-runtime-${RELEASE_VERSION}.mjs"
+          cp bundle/miku-json2xlsx-sources.tgz "release-assets/miku-json2xlsx-sources-${RELEASE_VERSION}.tgz"
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.release-tag.outputs.tag_name }}
+          files: release-assets/*
+          overwrite_files: true

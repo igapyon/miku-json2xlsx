@@ -50,6 +50,20 @@ npm run smoke:runtime
 GitHub ActionsのCIは、pushとpull requestを対象にNode.js 20・24で動作します。
 型検査、unit test、CLI/runtime bundle生成、両bundleのsmoke testを実行します。
 
+## GitHub Release成果物
+
+`v*` tagのGitHub Releaseを公開すると、Release asset workflowがtagの内容を
+Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添付します。
+
+- `miku-json2xlsx-<version>.mjs`
+- `miku-json2xlsx-runtime-<version>.mjs`
+- `miku-json2xlsx-sources-<version>.tgz`
+
+公開済みReleaseの成果物を再作成する場合は、GitHub Actionsの
+`Release CLI/runtime bundles` を手動実行し、対象の `v*` tagを `tag_name`
+へ指定します。tagのversionは `package.json` と一致するか、同versionに
+`.1` などのdot suffixを付けた値である必要があります。
+
 ## 設計境界
 
 - product coreとCLIはこのリポジトリで管理します。
