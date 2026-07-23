@@ -1,0 +1,74 @@
+# miku-json2xlsx
+
+`miku-json2xlsx` は、JSONまたはJSONLを、人がMicrosoft Excelで閲覧、フィルター、整理、集計できる `.xlsx` ワークブックへ変換するローカル実行CLIを目指すプロジェクトです。
+
+入力構造を調査し、明示されたmappingに従って再現可能な変換を行います。AIによる構造判断はCLIへ埋め込まず、別リポジトリのAgent Skillなどの呼び出し側へ分離します。
+
+## 現在の状態
+
+新規プロジェクトの初期CLI基盤です。現時点で実装されているのは `--help`、`--version`、TypeScript build、unit test、CLI/runtime bundle生成です。JSON / JSONLの解析とXLSX変換はまだ実装されていません。
+
+実装予定と完了条件は [GitHub Issues](https://github.com/igapyon/miku-json2xlsx/issues) と [docs/project-goal.md](./docs/project-goal.md) を参照してください。
+
+## 開発環境
+
+- Node.js 20以上
+- npm
+
+依存関係をインストールします。
+
+```bash
+npm install
+```
+
+helpとversionを確認します。
+
+```bash
+npm run cli -- --help
+npm run cli -- --version
+```
+
+buildとtestを実行します。
+
+```bash
+npm run typecheck
+npm test
+```
+
+CLI bundle、import可能なruntime bundle、source archiveを生成して確認します。
+
+```bash
+npm run build:bundle
+npm run smoke:bundle
+npm run smoke:runtime
+```
+
+生成物は `dist/` と `bundle/` に置かれ、Git管理しません。
+
+## 設計境界
+
+- product coreとCLIはこのリポジトリで管理します。
+- CLIはローカルファイルと標準入力を扱うlocal-first設計とします。
+- 同じ入力とmappingから、同じシート、列、行、セル値を再現できることを重視します。
+- warning、unsupported、lossyな変換を構造化して報告します。
+- Agent Skill本体は姉妹の別リポジトリで管理します。
+- Web App、Java版、MCPは初期スコープに含めません。
+
+## Repository operation
+
+- `src/ts/` がTypeScript sourceの正本です。
+- `dist/`、`bundle/`、`coverage/`、`release-assets/` は生成物としてGit管理しません。
+- `workplace/` は姉妹リポジトリ、実データ、検証生成物、SCM運用データのlocal scratch areaです。`workplace/.gitkeep` だけをGit管理します。
+- `.codex/skills/` と `.vscode/mcp.json` はローカル配備・ローカル設定としてGit管理しません。
+- shared miku-soft referenceはリポジトリへ複製せず、[docs/miku-soft-reference.md](./docs/miku-soft-reference.md) から参照します。
+
+## Documents
+
+- [プロジェクト目標](./docs/project-goal.md)
+- [現在のCLI契約](./docs/cli-contract.md)
+- [miku-soft共有reference](./docs/miku-soft-reference.md)
+- [初期構築記録](./docs/development-log.md)
+
+## License
+
+Apache License 2.0。詳細は [LICENSE](./LICENSE) を参照してください。

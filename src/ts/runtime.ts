@@ -1,0 +1,13 @@
+import packageJson from "../../package.json" with { type: "json" };
+
+import { createProductInfo, PRODUCT_NAME, RUNTIME_API_VERSION } from "./core.ts";
+
+export { createProductInfo, PRODUCT_NAME, RUNTIME_API_VERSION } from "./core.ts";
+export type { ProductInfo } from "./core.ts";
+
+export const productName = PRODUCT_NAME;
+export const productVersion = packageJson.version;
+
+export function getProductInfo() {
+  return createProductInfo(productVersion);
+}
