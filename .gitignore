@@ -1,0 +1,16 @@
+.DS_Store
+
+node_modules/
+.npm-cache/
+dist/
+bundle/
+coverage/
+release-assets/
+*.log
+npm-debug.log*
+
+.codex/skills/
+.vscode/mcp.json
+
+workplace/*
+!workplace/.gitkeep

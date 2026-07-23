@@ -1,0 +1,38 @@
+{
+  "name": "miku-json2xlsx",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Local-first deterministic JSON and JSONL to XLSX conversion CLI.",
+  "type": "module",
+  "bin": {
+    "miku-json2xlsx": "scripts/miku-json2xlsx-cli.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/build-miku-json2xlsx.mjs",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
+    "test": "vitest run",
+    "test:unit": "vitest run",
+    "precli": "npm run build --silent",
+    "cli": "node scripts/miku-json2xlsx-cli.mjs",
+    "smoke:version": "npm run build --silent && node scripts/miku-json2xlsx-cli.mjs --version",
+    "prebuild:bundle": "npm run build",
+    "build:bundle": "node scripts/build-cli-bundle.mjs",
+    "build:all": "npm run build:bundle",
+    "smoke:bundle": "node scripts/smoke-cli-bundle.mjs",
+    "smoke:runtime": "node scripts/smoke-runtime-bundle.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "esbuild": "^0.28.1",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.0"
+  },
+  "overrides": {
+    "esbuild": "^0.28.1"
+  },
+  "license": "Apache-2.0"
+}
