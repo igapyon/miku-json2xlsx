@@ -1,6 +1,11 @@
 import packageJson from "../../package.json" with { type: "json" };
 
 import type { Diagnostic, OperationResult } from "./diagnostics.ts";
+import { inspectRecords } from "./inspector.ts";
+import type { InspectionReport } from "./inspector.ts";
+import { readRecordsFromFile, readRecordsFromStdin } from "./node-input.ts";
+import { InputParseError } from "./record-reader.ts";
+import type { InputFormat } from "./record-reader.ts";
 
 export interface CliIo {
   stdout: Pick<NodeJS.WriteStream, "write">;
@@ -15,6 +20,14 @@ export interface ConvertCommandOptions {
   resultFormat: "text" | "json";
 }
 
+export interface InspectCommandOptions {
+  input: string;
+  inputFormat?: InputFormat;
+  resultFormat: "text" | "json";
+  maxRecords: number;
+  sampleValues: number;
+}
+
 export const DEFAULT_IO: CliIo = {
   stdout: process.stdout,
   stderr: process.stderr
@@ -24,13 +37,15 @@ export const HELP_TEXT = `miku-json2xlsx - local-first JSON / JSONL to XLSX conv
 
 Usage:
   miku-json2xlsx convert --input <path|-> --output <path.xlsx> --mapping <path> [options]
+  miku-json2xlsx inspect --input <path|-> [options]
   miku-json2xlsx --help
   miku-json2xlsx --version
 
 Description:
-  Defines the deterministic conversion command contract. The current foundation
-  validates convert options but does not generate XLSX yet; a valid conversion
-  request returns CONVERSION_NOT_IMPLEMENTED with exit code 1.
+  Inspects JSON / JSONL structure for paths, types, missing and null values,
+  nesting, array element types, and bounded representative samples. The convert
+  command contract is available, but XLSX generation is not implemented yet and
+  returns CONVERSION_NOT_IMPLEMENTED for a valid request.
 
 Default behavior:
   Input, output, and mapping must be explicit. Existing output is protected
@@ -39,8 +54,9 @@ Default behavior:
 
 Inputs:
   --input accepts a UTF-8 JSON / JSONL path or - for stdin.
+  inspect can explicitly select json or jsonl with --input-format.
   --mapping accepts an explicit mapping path.
-  The current CLI foundation validates paths as arguments but does not read them.
+  convert validates paths as arguments but does not read them yet.
 
 Outputs:
   --help writes this runtime contract to stdout.
@@ -61,9 +77,9 @@ Overwrite behavior:
   Build commands replace generated development and bundle files.
 
 Machine-readable output contract:
-  --result-format json writes one OperationResult JSON object to stdout.
-  Expected failures use status=failure and structured diagnostics. Progress or
-  runtime log text must not be mixed into that stdout payload.
+  --result-format json writes one stable JSON object to stdout. Inspect results
+  use schemaVersion 1. Expected failures use status=failure and structured
+  diagnostics. Progress or runtime log text is not mixed into stdout.
 
 Diagnostics / warnings:
   Diagnostics contain code, message, severity, and optional source location.
@@ -77,16 +93,21 @@ Exit codes:
 
 Options:
   --input <path|->          JSON / JSONL file path, or - for stdin.
+  --input-format <format>   json or jsonl; otherwise infer from path/content.
   --output <path.xlsx>      XLSX output path. - is not accepted.
   --mapping <path>          Explicit mapping file path.
   --overwrite               Permit replacement of an existing output.
   --result-format <format>  text (default) or json.
+  --max-records <count>     Inspect at most this many records (default: 1000).
+  --sample-values <count>   Keep at most this many samples per path (default: 3).
   --help                    Show this help and exit.
   --version                 Show product name and package version and exit.
 
 Examples:
   miku-json2xlsx convert --input records.json --output records.xlsx --mapping mapping.json
   miku-json2xlsx convert --input - --output records.xlsx --mapping mapping.json --result-format json
+  miku-json2xlsx inspect --input records.jsonl --result-format json
+  miku-json2xlsx inspect --input - --input-format json --max-records 100
 
 References:
   README.md
@@ -150,6 +171,71 @@ function parseConvertOptions(args: string[]): ConvertCommandOptions | string {
   return values as ConvertCommandOptions;
 }
 
+function parseIntegerOption(
+  value: string,
+  option: string,
+  allowZero: boolean,
+  maximum: number
+): number | string {
+  if (!/^\d+$/.test(value)) return `${option} must be an integer.`;
+  const parsed = Number(value);
+  const minimum = allowZero ? 0 : 1;
+  if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) {
+    return (
+      `${option} must be ${allowZero ? "a non-negative" : "a positive"} safe integer ` +
+      `no greater than ${maximum}.`
+    );
+  }
+  return parsed;
+}
+
+function parseInspectOptions(args: string[]): InspectCommandOptions | string {
+  const values: Partial<InspectCommandOptions> = {
+    resultFormat: "text",
+    maxRecords: 1000,
+    sampleValues: 3
+  };
+  const seen = new Set<string>();
+
+  for (let index = 0; index < args.length; index += 1) {
+    const option = args[index];
+    if (!["--input", "--input-format", "--result-format", "--max-records", "--sample-values"].includes(option)) {
+      return `Unsupported inspect option: ${option}`;
+    }
+    if (seen.has(option)) return `Option ${option} must not be repeated.`;
+
+    const value = args[index + 1];
+    if (value === undefined || value.startsWith("--")) {
+      return `Option ${option} requires a value.`;
+    }
+    seen.add(option);
+    index += 1;
+
+    if (option === "--input") values.input = value;
+    if (option === "--input-format") {
+      if (value !== "json" && value !== "jsonl") return "--input-format must be json or jsonl.";
+      values.inputFormat = value;
+    }
+    if (option === "--result-format") {
+      if (value !== "text" && value !== "json") return "--result-format must be text or json.";
+      values.resultFormat = value;
+    }
+    if (option === "--max-records") {
+      const parsed = parseIntegerOption(value, option, false, 1_000_000);
+      if (typeof parsed === "string") return parsed;
+      values.maxRecords = parsed;
+    }
+    if (option === "--sample-values") {
+      const parsed = parseIntegerOption(value, option, true, 20);
+      if (typeof parsed === "string") return parsed;
+      values.sampleValues = parsed;
+    }
+  }
+
+  if (!values.input) return "Missing required option: --input";
+  return values as InspectCommandOptions;
+}
+
 function createNotImplementedResult(options: ConvertCommandOptions): OperationResult {
   const diagnostic: Diagnostic = {
     code: "CONVERSION_NOT_IMPLEMENTED",
@@ -179,6 +265,87 @@ function writeExpectedFailure(result: OperationResult, format: "text" | "json", 
   return 1;
 }
 
+function renderTypes(types: Array<{ type: string; count: number }>): string {
+  return types.length === 0 ? "-" : types.map(({ type, count }) => `${type}:${count}`).join(",");
+}
+
+function writeInspectionText(report: InspectionReport, source: string, io: CliIo): void {
+  io.stdout.write(`Input: ${source}\n`);
+  io.stdout.write(
+    `Records: ${report.recordCount} total, ${report.inspectedRecordCount} inspected (${report.scope.mode})\n`
+  );
+  io.stdout.write("Paths:\n");
+  for (const path of report.paths) {
+    io.stdout.write(
+      `- ${path.path}: occurrence=${path.occurrenceCount}, missing=${path.missingCount}, ` +
+        `null=${path.nullCount}, values=${path.valueCount}, types=${renderTypes(path.types)}`
+    );
+    if (path.arrayElementTypes.length > 0) {
+      io.stdout.write(`, elementTypes=${renderTypes(path.arrayElementTypes)}`);
+    }
+    if (path.samples.length > 0) {
+      io.stdout.write(`, samples=${path.samples.join(" | ")}`);
+    }
+    io.stdout.write("\n");
+  }
+}
+
+async function runInspect(options: InspectCommandOptions, io: CliIo): Promise<number> {
+  try {
+    const readOptions = options.inputFormat === undefined ? {} : { format: options.inputFormat };
+    const records =
+      options.input === "-"
+        ? await readRecordsFromStdin(process.stdin, readOptions)
+        : await readRecordsFromFile(options.input, readOptions);
+    const report = inspectRecords(records, {
+      maxRecords: options.maxRecords,
+      maxSamplesPerPath: options.sampleValues
+    });
+
+    if (options.resultFormat === "json") {
+      io.stdout.write(
+        `${JSON.stringify({
+          schemaVersion: 1,
+          status: "success",
+          command: "inspect",
+          source: options.input,
+          inspection: report,
+          diagnostics: []
+        })}\n`
+      );
+    } else {
+      writeInspectionText(report, options.input, io);
+    }
+    return 0;
+  } catch (error) {
+    if (!(error instanceof InputParseError)) throw error;
+
+    const diagnostic: Diagnostic = {
+      code: "INPUT_PARSE_ERROR",
+      message: error.message,
+      severity: "error",
+      source: {
+        input: error.sourceName,
+        line: error.line
+      }
+    };
+    if (options.resultFormat === "json") {
+      io.stdout.write(
+        `${JSON.stringify({
+          schemaVersion: 1,
+          status: "failure",
+          command: "inspect",
+          source: options.input,
+          diagnostics: [diagnostic]
+        })}\n`
+      );
+    } else {
+      io.stderr.write(`error: [${diagnostic.code}] ${diagnostic.message}\n`);
+    }
+    return 2;
+  }
+}
+
 export async function runCli(args: string[], io: CliIo = DEFAULT_IO): Promise<number> {
   if (args.length === 1 && args[0] === "--help") {
     io.stdout.write(HELP_TEXT);
@@ -204,6 +371,14 @@ export async function runCli(args: string[], io: CliIo = DEFAULT_IO): Promise<nu
       return writeUsageError(options, io);
     }
     return writeExpectedFailure(createNotImplementedResult(options), options.resultFormat, io);
+  }
+
+  if (args[0] === "inspect") {
+    const options = parseInspectOptions(args.slice(1));
+    if (typeof options === "string") {
+      return writeUsageError(options, io);
+    }
+    return runInspect(options, io);
   }
 
   return writeUsageError(`Unsupported command or argument: ${args[0]}`, io);

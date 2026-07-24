@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1,
+    "name": "Alice",
+    "active": true,
+    "profile": {
+      "age": 30
+    },
+    "tags": ["alpha", "beta"],
+    "note": null,
+    "payload": "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
+  },
+  {
+    "id": 2,
+    "name": 42,
+    "profile": {},
+    "tags": [null, {"code": "x"}],
+    "extra": "present"
+  }
+]

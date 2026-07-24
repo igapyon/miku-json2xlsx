@@ -1,5 +1,27 @@
 # Development Log
 
+## 2026-07-25 Input Inspection
+
+### Scope
+
+- GitHub Issue #3
+- JSON / JSONL入力構造のtextおよびmachine-readable調査
+
+### Adopted decisions
+
+- JSON pathごとに出現レコード数、欠損数、値数、null数、型候補を集計する
+- 配列pathでは要素型を集計し、`[]` pathで配列内のnested valueを追跡する
+- pathと型の出力順を固定し、JSON result schemaをversion `1`として文書化する
+- defaultで先頭1000レコードを調査し、`full`と`sampled`をresultへ明記する
+- 代表sampleはpathごとに3件、各160文字をdefault上限とする
+- JSON / JSONL構文エラーは`INPUT_PARSE_ERROR` diagnosticと終了コード`2`で返す
+
+### Deferred
+
+- 大規模JSONLを全件保持しないstreaming調査
+- mapping schema生成と検証
+- XLSX artifact生成
+
 ## 2026-07-24 CLI Execution Contract
 
 ### Scope

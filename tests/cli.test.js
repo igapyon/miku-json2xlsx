@@ -7,9 +7,10 @@ import { runCliMain } from "../dist/cli.js";
 
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
-function runCli(args) {
+function runCli(args, options = {}) {
   return spawnSync(process.execPath, ["scripts/miku-json2xlsx-cli.mjs", ...args], {
-    encoding: "utf8"
+    encoding: "utf8",
+    ...options
   });
 }
 
@@ -127,6 +128,89 @@ describe("miku-json2xlsx CLI scaffold", () => {
     ]);
     expect(binaryStdout.status).toBe(2);
     expect(binaryStdout.stderr).toContain("--output must be a file path");
+  });
+
+  it("inspects a JSON file in stable machine-readable form", () => {
+    const result = runCli([
+      "inspect",
+      "--input",
+      "tests/fixtures/inspect-records.json",
+      "--result-format",
+      "json"
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    const payload = JSON.parse(result.stdout);
+    expect(payload).toMatchObject({
+      schemaVersion: 1,
+      status: "success",
+      command: "inspect",
+      source: "tests/fixtures/inspect-records.json",
+      diagnostics: [],
+      inspection: {
+        schemaVersion: 1,
+        recordCount: 2,
+        inspectedRecordCount: 2,
+        scope: { mode: "full", maxRecords: 1000 }
+      }
+    });
+    const name = payload.inspection.paths.find((path) => path.path === "$.name");
+    expect(name.types).toEqual([
+      { type: "number", count: 1 },
+      { type: "string", count: 1 }
+    ]);
+  });
+
+  it("supports stdin, text output, and an explicit sampling limit", () => {
+    const result = runCli(
+      ["inspect", "--input", "-", "--input-format", "jsonl", "--max-records", "1"],
+      { input: '{"id":1}\n{"id":2}\n' }
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Records: 2 total, 1 inspected (sampled)");
+    expect(result.stdout).toContain("- $.id:");
+    expect(result.stderr).toBe("");
+  });
+
+  it("returns a structured malformed-input diagnostic", () => {
+    const result = runCli(
+      ["inspect", "--input", "-", "--input-format", "jsonl", "--result-format", "json"],
+      { input: '{"id":1}\n{"id":}\n' }
+    );
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      schemaVersion: 1,
+      status: "failure",
+      command: "inspect",
+      diagnostics: [
+        {
+          code: "INPUT_PARSE_ERROR",
+          severity: "error",
+          source: { input: "stdin", line: 2 }
+        }
+      ]
+    });
+  });
+
+  it("rejects invalid inspect limits as usage errors", () => {
+    const result = runCli(["inspect", "--input", "records.json", "--max-records", "0"]);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("--max-records must be a positive safe integer");
+
+    const tooManySamples = runCli([
+      "inspect",
+      "--input",
+      "records.json",
+      "--sample-values",
+      "21"
+    ]);
+    expect(tooManySamples.status).toBe(2);
+    expect(tooManySamples.stderr).toContain("no greater than 20");
   });
 
   it("maps an unexpected runtime error to exit code 3", async () => {

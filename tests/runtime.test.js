@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   getProductInfo,
   InputParseError,
+  inspectRecords,
   productName,
   productVersion,
   readRecords,
@@ -60,5 +61,91 @@ describe("record input", () => {
       "broken.jsonl:2:"
     );
     expect(() => readRecords("[", { sourceName: "broken.json" })).toThrow(InputParseError);
+  });
+});
+
+describe("record inspection", () => {
+  const records = readRecords(
+    JSON.stringify([
+      {
+        id: 1,
+        name: "Alice",
+        active: true,
+        profile: { age: 30 },
+        tags: ["alpha", "beta"],
+        note: null,
+        payload: "x".repeat(300)
+      },
+      {
+        id: 2,
+        name: 42,
+        profile: {},
+        tags: [null, { code: "x" }],
+        extra: "present"
+      }
+    ]),
+    { sourceName: "inspect.json" }
+  );
+
+  it("summarizes missing, null, mixed types, nesting, and array elements deterministically", () => {
+    const report = inspectRecords(records);
+    const paths = Object.fromEntries(report.paths.map((path) => [path.path, path]));
+
+    expect(report).toMatchObject({
+      schemaVersion: 1,
+      recordCount: 2,
+      inspectedRecordCount: 2,
+      scope: { mode: "full", maxRecords: 1000 }
+    });
+    expect(paths["$.active"]).toMatchObject({
+      occurrenceCount: 1,
+      missingCount: 1,
+      valueCount: 1,
+      nullCount: 0,
+      types: [{ type: "boolean", count: 1 }]
+    });
+    expect(paths["$.note"]).toMatchObject({
+      occurrenceCount: 1,
+      missingCount: 1,
+      nullCount: 1,
+      types: [{ type: "null", count: 1 }]
+    });
+    expect(paths["$.name"].types).toEqual([
+      { type: "number", count: 1 },
+      { type: "string", count: 1 }
+    ]);
+    expect(paths["$.profile.age"].missingCount).toBe(1);
+    expect(paths["$.tags"].arrayElementTypes).toEqual([
+      { type: "null", count: 1 },
+      { type: "string", count: 2 },
+      { type: "object", count: 1 }
+    ]);
+    expect(paths["$.tags[]"]).toMatchObject({
+      occurrenceCount: 2,
+      missingCount: 0,
+      valueCount: 4
+    });
+    expect(paths["$.tags[].code"].missingCount).toBe(1);
+    expect(paths["$.payload"].samples[0].length).toBeLessThanOrEqual(160);
+    expect(paths["$.payload"].samples[0].endsWith("…")).toBe(true);
+    expect(report.paths.map((path) => path.path)).toEqual(
+      [...report.paths.map((path) => path.path)].sort()
+    );
+  });
+
+  it("reports sampled scope and bounds representative values", () => {
+    const report = inspectRecords(records, {
+      maxRecords: 1,
+      maxSamplesPerPath: 1,
+      maxSampleLength: 24
+    });
+
+    expect(report).toMatchObject({
+      recordCount: 2,
+      inspectedRecordCount: 1,
+      scope: { mode: "sampled", maxRecords: 1 }
+    });
+    expect(report.paths.every((path) => path.samples.length <= 1)).toBe(true);
+    expect(report.paths.flatMap((path) => path.samples).every((sample) => sample.length <= 24)).toBe(true);
   });
 });

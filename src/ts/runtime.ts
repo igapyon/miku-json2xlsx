@@ -10,6 +10,14 @@ export type {
   DiagnosticSource,
   OperationResult
 } from "./diagnostics.ts";
+export { inspectRecords } from "./inspector.ts";
+export type {
+  InspectionReport,
+  InspectOptions,
+  InspectPathSummary,
+  InspectTypeCount,
+  InspectValueType
+} from "./inspector.ts";
 export { InputParseError, readRecords } from "./record-reader.ts";
 export type { InputFormat, InputRecord, ReadRecordsOptions } from "./record-reader.ts";
 export { readRecordsFromFile, readRecordsFromStdin } from "./node-input.ts";
