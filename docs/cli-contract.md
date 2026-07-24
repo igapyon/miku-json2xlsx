@@ -2,11 +2,13 @@
 
 ## 現在の実装
 
-現在はmetadata commandと、将来の変換処理に先立つ `convert` command契約を実装している。
+現在はmetadata command、入力構造を調査する`inspect`、将来の変換処理に先立つ
+`convert` command契約を実装している。
 
 ```bash
 npm run cli -- --help
 npm run cli -- --version
+npm run cli -- inspect --input records.jsonl --result-format json
 npm run cli -- convert \
   --input records.json \
   --output records.xlsx \
@@ -40,10 +42,28 @@ miku-json2xlsx convert \
 実際のJSON / JSONL読込はruntime APIとして実装済みだが、CLI conversionとの接続は後続Issueで扱う。
 mapping schema検証とXLSX生成も後続Issueの責務である。
 
+## Inspect command
+
+```text
+miku-json2xlsx inspect \
+  --input <path|-> \
+  [--input-format json|jsonl] \
+  [--result-format text|json] \
+  [--max-records <count>] \
+  [--sample-values <count>]
+```
+
+`inspect`はJSON pathごとに出現、欠損、null、値数、型候補、配列要素型、
+上限付き代表sampleを集計する。defaultでは最大1000レコードを調査し、
+全件調査の`full`と上限で打ち切った`sampled`をresultへ明記する。
+
+JSON result schemaと各countの意味は[inspect-schema.md](./inspect-schema.md)を参照する。
+
 ## Stream契約
 
 - stdout: 成功したmetadata commandの結果
 - stdout: `--result-format json` の単一machine-readable `OperationResult`
+- stdout: 成功した`inspect`のtext report
 - stderr: text diagnostic、usage error、予期しないruntime error
 - XLSX: 明示した `--output` ファイル。通常stdoutへbinaryを出力しない
 - metadata commandはファイルを読み書きせず、networkへ接続しない
@@ -62,6 +82,7 @@ mapping schema検証とXLSX生成も後続Issueの責務である。
 ## Machine-readable result
 
 `--result-format json` はstdoutへ1つのJSON objectを出力する。
+`inspect`は`schemaVersion: 1`のinspection resultを返す。
 
 ```json
 {
@@ -110,7 +131,6 @@ XLSX生成後は、既存の `--output` をdefaultで保護し、`--overwrite` �
 次は計画中であり、現在のCLIで利用できる機能ではない。
 
 - CLI conversionからのJSON、JSONL、stdin読込（runtime APIは実装済み）
-- `inspect`による構造調査
 - mappingの検証と変換
 - XLSX artifact生成
 - 実変換のtext summaryとwarning
@@ -124,6 +144,7 @@ XLSX生成後は、既存の `--output` をdefaultで保護し、`--overwrite` �
 - `readRecords(text, options)`: 文字列を同期的に読む
 - `readRecordsFromFile(path, options)`: UTF-8ファイルを読む
 - `readRecordsFromStdin(input, options)`: stdinなどの非同期入力を読む
+- `inspectRecords(records, options)`: path、型、欠損、sampleを決定的に集計する
 
 `InputRecord` は連番の `recordNumber`、元入力の `inputLine`、JSON値の `value` を持つ。
 `options.format` による明示指定を最優先し、拡張子 `.json` / `.jsonl` があればそれに従う。
@@ -132,4 +153,5 @@ XLSX生成後は、既存の `--output` をdefaultで保護し、`--overwrite` �
 JSONLの空行は無視する。構文エラーは `InputParseError` として入力元・行番号を含めて返す。
 
 再現性の範囲は [reproducibility.md](./reproducibility.md) を参照する。
+inspectのmachine-readable schemaは[inspect-schema.md](./inspect-schema.md)を参照する。
 詳細な設計と完了条件は [project-goal.md](./project-goal.md) とGitHub Issuesを参照する。

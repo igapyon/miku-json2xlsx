@@ -16,5 +16,12 @@ const records = runtime.readRecords('{"smoke":true}', { sourceName: "smoke.json"
 if (records.length !== 1 || records[0].recordNumber !== 1 || records[0].value.smoke !== true) {
   throw new Error("Runtime record input contract is inconsistent.");
 }
+const inspection = runtime.inspectRecords(records);
+if (
+  inspection.schemaVersion !== 1 ||
+  inspection.paths.some((path) => path.path === "$.smoke") !== true
+) {
+  throw new Error("Runtime inspection contract is inconsistent.");
+}
 
 console.log(`[smoke:runtime] ${info.name} ${info.version} api=${info.runtimeApiVersion}`);

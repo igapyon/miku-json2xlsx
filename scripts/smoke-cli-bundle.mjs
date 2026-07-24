@@ -37,4 +37,20 @@ if (
   throw new Error("CLI bundle convert contract returned an unexpected result.");
 }
 
-console.log("[smoke:bundle] --help, --version, and convert contract passed");
+const inspectResult = spawnSync(
+  process.execPath,
+  [cliBundle, "inspect", "--input", "-", "--input-format", "json", "--result-format", "json"],
+  { encoding: "utf8", input: '{"smoke":true}' }
+);
+if (inspectResult.status !== 0) {
+  throw new Error(`CLI bundle inspect returned ${inspectResult.status}: ${inspectResult.stderr}`);
+}
+const inspectPayload = JSON.parse(inspectResult.stdout);
+if (
+  inspectPayload.status !== "success" ||
+  inspectPayload.inspection?.paths?.some((path) => path.path === "$.smoke") !== true
+) {
+  throw new Error("CLI bundle inspect returned an unexpected result.");
+}
+
+console.log("[smoke:bundle] --help, --version, convert contract, and inspect passed");
