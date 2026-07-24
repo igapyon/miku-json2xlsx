@@ -1,5 +1,54 @@
 # Development Log
 
+## 2026-07-24 CLI Execution Contract
+
+### Scope
+
+- GitHub Issue #1の更新済み契約
+- miku-soft共通CLIの終了コードとstructured diagnostic方針
+
+### Adopted decisions
+
+- `convert` は `--input`、`--output`、`--mapping` を必須とする
+- `--overwrite` は既存出力の置換を明示するflagとする
+- `--result-format` は `text` をdefaultとし、Agent向けに `json` を選択できる
+- XLSX binaryは明示した出力fileへ保存し、通常stdoutへ混在させない
+- 終了コードは `0` success、`1` expected failure、`2` usageまたはmalformed input、`3` unexpected errorとする
+- expected failureの詳細は構造化diagnosticのcodeで区別する
+- XLSX未実装の現在は、正しい `convert` requestへ `CONVERSION_NOT_IMPLEMENTED` を返す
+- semantic構造とXLSX byte metadataの再現性方針を `docs/reproducibility.md` に置く
+
+### Deferred
+
+- JSON / JSONL runtime入力とCLIの接続
+- mapping schema検証
+- XLSX artifact生成とatomic overwrite
+
+## 2026-07-24 JSON / JSONL Input Layer
+
+### Workflow
+
+- `igapyon-miku-soft-developer` maintenance mode
+- `references/10-node-app-workflow.md`
+- `references/miku-soft-basic/miku-soft-10-mainapp-design.md`
+- `references/miku-soft-ai-era-cli-interface.md`
+- `igapyon-repo-conventions`
+
+Installed skill copyのGit commitは取得できなかった。参照日は2026-07-24。
+
+### Adopted decisions
+
+- JSON / JSONLの文字列解析とレコード追跡情報はruntime非依存の `record-reader.ts` に置く
+- UTF-8ファイルとstdinの読み取りはNode.js adapterである `node-input.ts` に限定する
+- `InputRecord` は安定したレコード連番、元入力行番号、JSON値を保持する
+- 構文エラーは入力元と行番号を持つ `InputParseError` として返す
+- 拡張子のない入力では、有効なJSONオブジェクトを優先し、複数行レコードはJSONLとして判定する
+
+### Deliberately not adopted
+
+- 未実装のCLI conversion / inspect commandを先取りして公開しない
+- 入力解析へnetwork依存や外部parser依存を追加しない
+
 ## 2026-07-23 Initial Scaffold
 
 ### Workflow

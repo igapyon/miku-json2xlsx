@@ -12,5 +12,9 @@ if (runtime.productName !== "miku-json2xlsx") {
 if (info.version !== runtime.productVersion || info.runtimeApiVersion !== 1) {
   throw new Error("Runtime metadata exports are inconsistent.");
 }
+const records = runtime.readRecords('{"smoke":true}', { sourceName: "smoke.json" });
+if (records.length !== 1 || records[0].recordNumber !== 1 || records[0].value.smoke !== true) {
+  throw new Error("Runtime record input contract is inconsistent.");
+}
 
 console.log(`[smoke:runtime] ${info.name} ${info.version} api=${info.runtimeApiVersion}`);

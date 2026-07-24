@@ -10,4 +10,31 @@ for (const args of [["--help"], ["--version"]]) {
   }
 }
 
-console.log("[smoke:bundle] --help and --version passed");
+const convertResult = spawnSync(
+  process.execPath,
+  [
+    cliBundle,
+    "convert",
+    "--input",
+    "records.json",
+    "--output",
+    "records.xlsx",
+    "--mapping",
+    "mapping.json",
+    "--result-format",
+    "json"
+  ],
+  { encoding: "utf8" }
+);
+if (convertResult.status !== 1) {
+  throw new Error(`CLI bundle convert contract returned ${convertResult.status}: ${convertResult.stderr}`);
+}
+const convertPayload = JSON.parse(convertResult.stdout);
+if (
+  convertPayload.status !== "failure" ||
+  convertPayload.diagnostics?.[0]?.code !== "CONVERSION_NOT_IMPLEMENTED"
+) {
+  throw new Error("CLI bundle convert contract returned an unexpected result.");
+}
+
+console.log("[smoke:bundle] --help, --version, and convert contract passed");
