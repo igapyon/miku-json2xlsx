@@ -1,0 +1,46 @@
+# Reproducibility Contract
+
+`miku-json2xlsx` は、同じ入力、mapping、version、明示されたoptionから、
+比較可能で再実行可能なXLSX artifactを生成することを目標とする。
+
+## Semantic reproducibility
+
+少なくとも次を決定的にする。
+
+- workbookのsheet名とsheet順
+- 各sheetの列名と列順
+- 行順
+- セル値、セル型、formula
+- 親子recordの識別子と対応関係
+- diagnosticのcode、severity、source location、および安定した出力順
+
+入力順とmappingの明示順を優先し、locale依存の並び替えを暗黙に行わない。
+追加の決定的な並び替えが必要な場合は、正規化した文字列のUTF-16 code unit順を使用する。
+
+## XLSX byte reproducibility
+
+XLSXはZIP containerとXML partsから構成されるため、内容に関係しない可変値を制御する。
+
+- ZIP entry順を固定する
+- ZIP entry timestampを固定値へ正規化する
+- XML partとrelationshipの出力順を固定する
+- workbookのcreated / modified timestampを省略または固定値へ正規化する
+- generatorやlibrary version由来の可変metadataを省略または固定する
+- runtime固有の一時path、絶対path、実行時刻をartifactへ含めない
+
+採用するXLSX writerでbyte単位の固定が不可能な項目は、実装時にこの文書へ明記する。
+その場合もsemantic reproducibilityの検証から除外せず、可変metadataだけを正規化して比較する。
+
+## Failure atomicity
+
+既存出力はdefaultで保護し、`--overwrite` 指定時だけ置換する。
+生成は一時artifactへ完了させてから出力先へ反映し、失敗時に部分的なXLSXを完成artifactとして残さない。
+
+## Verification
+
+後続のXLSX実装では、同じfixtureとmappingから複数回生成し、次を自動検証する。
+
+- workbookを再読込したsemantic構造が一致する
+- diagnosticが安定している
+- byte reproducibilityを保証する範囲のartifact hashが一致する
+- 対象外とした可変metadataが文書化された範囲を超えていない

@@ -4,6 +4,15 @@ import { createProductInfo, PRODUCT_NAME, RUNTIME_API_VERSION } from "./core.ts"
 
 export { createProductInfo, PRODUCT_NAME, RUNTIME_API_VERSION } from "./core.ts";
 export type { ProductInfo } from "./core.ts";
+export type {
+  Diagnostic,
+  DiagnosticSeverity,
+  DiagnosticSource,
+  OperationResult
+} from "./diagnostics.ts";
+export { InputParseError, readRecords } from "./record-reader.ts";
+export type { InputFormat, InputRecord, ReadRecordsOptions } from "./record-reader.ts";
+export { readRecordsFromFile, readRecordsFromStdin } from "./node-input.ts";
 
 export const productName = PRODUCT_NAME;
 export const productVersion = packageJson.version;
