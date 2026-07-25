@@ -1,4 +1,5 @@
 import packageJson from "../../package.json" with { type: "json" };
+import { readFile } from "node:fs/promises";
 
 import type { Diagnostic, OperationResult } from "./diagnostics.ts";
 import { inspectRecords } from "./inspector.ts";
@@ -6,6 +7,7 @@ import type { InspectionReport } from "./inspector.ts";
 import { readRecordsFromFile, readRecordsFromStdin } from "./node-input.ts";
 import { InputParseError } from "./record-reader.ts";
 import type { InputFormat } from "./record-reader.ts";
+import { parseAndValidateMapping } from "./mapping.ts";
 
 export interface CliIo {
   stdout: Pick<NodeJS.WriteStream, "write">;
@@ -28,6 +30,11 @@ export interface InspectCommandOptions {
   sampleValues: number;
 }
 
+export interface ValidateMappingCommandOptions {
+  mapping: string;
+  resultFormat: "text" | "json";
+}
+
 export const DEFAULT_IO: CliIo = {
   stdout: process.stdout,
   stderr: process.stderr
@@ -38,6 +45,7 @@ export const HELP_TEXT = `miku-json2xlsx - local-first JSON / JSONL to XLSX conv
 Usage:
   miku-json2xlsx convert --input <path|-> --output <path.xlsx> --mapping <path> [options]
   miku-json2xlsx inspect --input <path|-> [options]
+  miku-json2xlsx validate-mapping --mapping <path> [--result-format text|json]
   miku-json2xlsx --help
   miku-json2xlsx --version
 
@@ -56,6 +64,7 @@ Inputs:
   --input accepts a UTF-8 JSON / JSONL path or - for stdin.
   inspect can explicitly select json or jsonl with --input-format.
   --mapping accepts an explicit mapping path.
+  validate-mapping reads a UTF-8 JSON mapping and reports its schema diagnostics.
   convert validates paths as arguments but does not read them yet.
 
 Outputs:
@@ -107,11 +116,13 @@ Examples:
   miku-json2xlsx convert --input records.json --output records.xlsx --mapping mapping.json
   miku-json2xlsx convert --input - --output records.xlsx --mapping mapping.json --result-format json
   miku-json2xlsx inspect --input records.jsonl --result-format json
+  miku-json2xlsx validate-mapping --mapping mapping.json --result-format json
   miku-json2xlsx inspect --input - --input-format json --max-records 100
 
 References:
   README.md
   docs/cli-contract.md
+  docs/mapping-schema.md
   docs/project-goal.md
   docs/reproducibility.md
 `;
@@ -236,6 +247,29 @@ function parseInspectOptions(args: string[]): InspectCommandOptions | string {
   return values as InspectCommandOptions;
 }
 
+function parseValidateMappingOptions(args: string[]): ValidateMappingCommandOptions | string {
+  const values: Partial<ValidateMappingCommandOptions> = { resultFormat: "text" };
+  const seen = new Set<string>();
+  for (let index = 0; index < args.length; index += 1) {
+    const option = args[index];
+    if (!["--mapping", "--result-format"].includes(option)) {
+      return `Unsupported validate-mapping option: ${option}`;
+    }
+    if (seen.has(option)) return `Option ${option} must not be repeated.`;
+    const value = args[index + 1];
+    if (value === undefined || value.startsWith("--")) return `Option ${option} requires a value.`;
+    seen.add(option);
+    index += 1;
+    if (option === "--mapping") values.mapping = value;
+    if (option === "--result-format") {
+      if (value !== "text" && value !== "json") return "--result-format must be text or json.";
+      values.resultFormat = value;
+    }
+  }
+  if (!values.mapping) return "Missing required option: --mapping";
+  return values as ValidateMappingCommandOptions;
+}
+
 function createNotImplementedResult(options: ConvertCommandOptions): OperationResult {
   const diagnostic: Diagnostic = {
     code: "CONVERSION_NOT_IMPLEMENTED",
@@ -346,6 +380,47 @@ async function runInspect(options: InspectCommandOptions, io: CliIo): Promise<nu
   }
 }
 
+async function runValidateMapping(options: ValidateMappingCommandOptions, io: CliIo): Promise<number> {
+  let text: string;
+  try {
+    text = await readFile(options.mapping, "utf8");
+  } catch (error) {
+    const result: OperationResult = {
+      status: "failure",
+      command: "validate-mapping",
+      diagnostics: [
+        {
+          code: "MAPPING_READ_ERROR",
+          message: error instanceof Error ? error.message : "Unable to read mapping file.",
+          severity: "error",
+          source: { input: options.mapping }
+        }
+      ],
+      artifacts: []
+    };
+    return writeExpectedFailure(result, options.resultFormat, io);
+  }
+  const validation = parseAndValidateMapping(text);
+  const result: OperationResult = {
+    status: validation.status,
+    command: "validate-mapping",
+    diagnostics: validation.diagnostics.map((item) => ({
+      ...item,
+      source: { input: options.mapping, ...item.source }
+    })),
+    artifacts: []
+  };
+  if (validation.status === "success") {
+    if (options.resultFormat === "json") {
+      io.stdout.write(`${JSON.stringify({ schemaVersion: 1, ...result, mapping: validation.mapping })}\n`);
+    } else {
+      io.stdout.write(`Mapping is valid: ${options.mapping}\n`);
+    }
+    return 0;
+  }
+  return writeExpectedFailure(result, options.resultFormat, io);
+}
+
 export async function runCli(args: string[], io: CliIo = DEFAULT_IO): Promise<number> {
   if (args.length === 1 && args[0] === "--help") {
     io.stdout.write(HELP_TEXT);
@@ -379,6 +454,12 @@ export async function runCli(args: string[], io: CliIo = DEFAULT_IO): Promise<nu
       return writeUsageError(options, io);
     }
     return runInspect(options, io);
+  }
+
+  if (args[0] === "validate-mapping") {
+    const options = parseValidateMappingOptions(args.slice(1));
+    if (typeof options === "string") return writeUsageError(options, io);
+    return runValidateMapping(options, io);
   }
 
   return writeUsageError(`Unsupported command or argument: ${args[0]}`, io);

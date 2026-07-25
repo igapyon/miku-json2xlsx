@@ -2,13 +2,14 @@
 
 ## 現在の実装
 
-現在はmetadata command、入力構造を調査する`inspect`、将来の変換処理に先立つ
-`convert` command契約を実装している。
+現在はmetadata command、入力構造を調査する`inspect`、mapping schemaを検証する
+`validate-mapping`、将来の変換処理に先立つ`convert` command契約を実装している。
 
 ```bash
 npm run cli -- --help
 npm run cli -- --version
 npm run cli -- inspect --input records.jsonl --result-format json
+npm run cli -- validate-mapping --mapping mapping.json --result-format json
 npm run cli -- convert \
   --input records.json \
   --output records.xlsx \
@@ -17,6 +18,8 @@ npm run cli -- convert \
 
 `--help` と `--version` は単独で指定する。引数なし、未知の引数、metadata commandと別引数の混在はusage errorになる。
 
+`validate-mapping` は変換を行わず、UTF-8 JSON mappingのschema、JSON path、sheetとcolumnの
+名前衝突、追跡列、親sheet、型を検証する。詳細は[mapping-schema.md](./mapping-schema.md)を参照する。
 `convert` は入力、出力、mapping、overwrite、result formatの引数を検証する。
 XLSX生成はまだ実装していないため、正しい呼び出しには
 `CONVERSION_NOT_IMPLEMENTED` diagnosticを返し、終了コードは `1` になる。
@@ -40,7 +43,7 @@ miku-json2xlsx convert \
 - `--result-format`: `text` または `json`。defaultは `text`
 
 実際のJSON / JSONL読込はruntime APIとして実装済みだが、CLI conversionとの接続は後続Issueで扱う。
-mapping schema検証とXLSX生成も後続Issueの責務である。
+XLSX生成は後続Issueの責務である。
 
 ## Inspect command
 
@@ -58,6 +61,15 @@ miku-json2xlsx inspect \
 全件調査の`full`と上限で打ち切った`sampled`をresultへ明記する。
 
 JSON result schemaと各countの意味は[inspect-schema.md](./inspect-schema.md)を参照する。
+
+## Validate mapping command
+
+```text
+miku-json2xlsx validate-mapping --mapping <path> [--result-format text|json]
+```
+
+mappingが有効なら終了コード`0`、不正または読込不能なら構造化`MAPPING_*` diagnosticと終了コード`1`を返す。
+`--result-format json`では検証済みmappingを含む単一JSON objectをstdoutへ返す。
 
 ## Stream契約
 
@@ -131,7 +143,6 @@ XLSX生成後は、既存の `--output` をdefaultで保護し、`--overwrite` �
 次は計画中であり、現在のCLIで利用できる機能ではない。
 
 - CLI conversionからのJSON、JSONL、stdin読込（runtime APIは実装済み）
-- mappingの検証と変換
 - XLSX artifact生成
 - 実変換のtext summaryとwarning
 - 実変換でのoverwrite

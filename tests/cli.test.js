@@ -213,6 +213,26 @@ describe("miku-json2xlsx CLI scaffold", () => {
     expect(tooManySamples.stderr).toContain("no greater than 20");
   });
 
+  it("validates mapping files without starting conversion", () => {
+    const valid = runCli(["validate-mapping", "--mapping", "tests/fixtures/mapping-valid.json", "--result-format", "json"]);
+    expect(valid.status).toBe(0);
+    expect(valid.stderr).toBe("");
+    expect(JSON.parse(valid.stdout)).toMatchObject({
+      schemaVersion: 1,
+      status: "success",
+      command: "validate-mapping",
+      mapping: { sheets: [{ name: "Records" }, { name: "Tags" }] }
+    });
+
+    const missing = runCli(["validate-mapping", "--mapping", "tests/fixtures/not-found.json", "--result-format", "json"]);
+    expect(missing.status).toBe(1);
+    expect(JSON.parse(missing.stdout)).toMatchObject({
+      status: "failure",
+      command: "validate-mapping",
+      diagnostics: [{ code: "MAPPING_READ_ERROR", source: { input: "tests/fixtures/not-found.json" } }]
+    });
+  });
+
   it("maps an unexpected runtime error to exit code 3", async () => {
     const stderr = [];
     const status = await runCliMain(["--version"], {
