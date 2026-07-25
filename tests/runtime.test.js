@@ -12,7 +12,8 @@ import {
   parseAndValidateMapping,
   readRecords,
   readRecordsFromFile,
-  readRecordsFromStdin
+  readRecordsFromStdin,
+  readJsonlRecordsFromStream
 } from "../dist/runtime.js";
 
 const packageJson = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -63,6 +64,21 @@ describe("record input", () => {
       "broken.jsonl:2:"
     );
     expect(() => readRecords("[", { sourceName: "broken.json" })).toThrow(InputParseError);
+  });
+
+  it("iterates JSONL across chunk boundaries without retaining an input array", async () => {
+    const records = [];
+    for await (const record of readJsonlRecordsFromStream(
+      [Buffer.from('{"id":1}\n{"i'), Buffer.from('d":2}\n\n{"id":3}\n')],
+      "chunked.jsonl"
+    )) {
+      records.push(record);
+    }
+    expect(records).toEqual([
+      { recordNumber: 1, inputLine: 1, value: { id: 1 } },
+      { recordNumber: 2, inputLine: 2, value: { id: 2 } },
+      { recordNumber: 3, inputLine: 4, value: { id: 3 } }
+    ]);
   });
 });
 

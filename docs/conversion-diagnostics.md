@@ -10,6 +10,9 @@ JSON resultでは`diagnostics[]`へ格納し、text modeではstderrへ出力す
 | `CONVERSION_TYPE_COERCED` | `string`列へ来たnumberまたはbooleanを文字列化して保存する |
 | `EXCEL_FORMULA_INJECTION_PREVENTED` | `=`, `+`, `-`, `@`で始まる文字列をformulaではなくinline stringとして保存する |
 | `EXCEL_NUMBER_PRECISION_RISK` | JavaScriptのsafe integer範囲外の整数をExcel数値ではなく文字列として保存する |
+| `STREAM_UNKNOWN_PATH` | JSONLの後続recordでmappingにないleaf pathを検出し、値を出力せず明示する |
+| `STREAM_DIAGNOSTICS_TRUNCATED` | 大規模入力でdiagnostic保持上限を超えた件数を明示する |
+| `STREAM_UNKNOWN_PATHS_TRUNCATED` | 未知path追跡上限を超えた出現数を明示する |
 
 各warningの`source`は可能な範囲で`recordNumber`、`line`、`jsonPath`、`sheet`、
 `column`を持つ。warningがあっても安全なartifactを生成できる場合、operationは

@@ -5,11 +5,17 @@ import { dirname, join } from "node:path";
 import type { Diagnostic, OperationResult } from "./diagnostics.ts";
 import { inspectRecords } from "./inspector.ts";
 import type { InspectionReport } from "./inspector.ts";
-import { readRecordsFromFile, readRecordsFromStdin } from "./node-input.ts";
+import {
+  readJsonlRecordsFromFile,
+  readJsonlRecordsFromStream,
+  readRecordsFromFile,
+  readRecordsFromStdin
+} from "./node-input.ts";
 import { InputParseError } from "./record-reader.ts";
 import type { InputFormat } from "./record-reader.ts";
 import { parseAndValidateMapping } from "./mapping.ts";
 import { convertRecordsToXlsx } from "./converter.ts";
+import { convertJsonlStreamToXlsxFile } from "./streaming-converter.ts";
 
 export interface CliIo {
   stdout: Pick<NodeJS.WriteStream, "write">;
@@ -20,6 +26,8 @@ export interface ConvertCommandOptions {
   input: string;
   output: string;
   mapping: string;
+  inputFormat?: InputFormat;
+  progressInterval: number;
   overwrite: boolean;
   resultFormat: "text" | "json";
 }
@@ -57,6 +65,13 @@ Description:
   command writes typed root records and mapped child arrays to deterministic
   XLSX sheets while retaining record and parent tracking columns.
 
+Recommended agent workflow:
+  1. Run inspect --result-format json and review inspection.scope.
+  2. Create an explicit mapping, then run validate-mapping.
+  3. Run convert --result-format json with the validated mapping.
+  4. Check the exit code, status, diagnostics, artifacts, and stream statistics.
+  The CLI does not infer or approve a mapping with AI.
+
 Default behavior:
   Input, output, and mapping must be explicit. Existing output is protected
   unless --overwrite is present. Result format defaults to text. No network
@@ -64,10 +79,12 @@ Default behavior:
 
 Inputs:
   --input accepts a UTF-8 JSON / JSONL path or - for stdin.
-  inspect can explicitly select json or jsonl with --input-format.
+  inspect and convert can explicitly select json or jsonl with --input-format.
   --mapping accepts an explicit mapping path.
   validate-mapping reads a UTF-8 JSON mapping and reports its schema diagnostics.
   convert reads the input and mapping, then writes the requested XLSX artifact.
+  JSONL input is processed incrementally when selected by .jsonl extension or
+  --input-format jsonl. Progress is written only to stderr.
 
 Outputs:
   --help writes this runtime contract to stdout.
@@ -91,10 +108,20 @@ Machine-readable output contract:
   --result-format json writes one stable JSON object to stdout. Inspect results
   use schemaVersion 1. Expected failures use status=failure and structured
   diagnostics. Progress or runtime log text is not mixed into stdout.
+  Successful convert results list completed XLSX files in artifacts. Streamed
+  JSONL results also report inputMode, recordsProcessed, and rowsWritten.
 
 Diagnostics / warnings:
   Diagnostics contain code, message, severity, and optional source location.
+  Safe conversions with warnings return status=success and exit code 0.
+  Conversion errors return status=failure and do not publish a partial XLSX.
   Usage errors and unexpected runtime errors are written to stderr.
+
+Scope boundaries:
+  This CLI does not convert DOCX/PPTX, reverse XLSX to JSON, design arbitrary
+  report layouts, or make AI mapping decisions. JSON arrays and single objects
+  are buffered; bounded-memory conversion applies to JSONL. Initial child sheets
+  must directly reference the root and use one trailing [] array marker.
 
 Exit codes:
   0  success
@@ -107,6 +134,7 @@ Options:
   --input-format <format>   json or jsonl; otherwise infer from path/content.
   --output <path.xlsx>      XLSX output path. - is not accepted.
   --mapping <path>          Explicit mapping file path.
+  --progress-interval <n>   Report every n streamed records to stderr (default: 0).
   --overwrite               Permit replacement of an existing output.
   --result-format <format>  text (default) or json.
   --max-records <count>     Inspect at most this many records (default: 1000).
@@ -116,7 +144,7 @@ Options:
 
 Examples:
   miku-json2xlsx convert --input records.json --output records.xlsx --mapping mapping.json
-  miku-json2xlsx convert --input - --output records.xlsx --mapping mapping.json --result-format json
+  miku-json2xlsx convert --input - --input-format jsonl --output records.xlsx --mapping mapping.json --result-format json
   miku-json2xlsx inspect --input records.jsonl --result-format json
   miku-json2xlsx validate-mapping --mapping mapping.json --result-format json
   miku-json2xlsx inspect --input - --input-format json --max-records 100
@@ -124,9 +152,12 @@ Examples:
 References:
   README.md
   docs/cli-contract.md
+  docs/agent-json-contract.md
+  docs/conversion-diagnostics.md
   docs/mapping-schema.md
   docs/project-goal.md
   docs/reproducibility.md
+  docs/streaming-jsonl.md
 `;
 
 function writeUsageError(message: string, io: CliIo): number {
@@ -137,6 +168,7 @@ function writeUsageError(message: string, io: CliIo): number {
 function parseConvertOptions(args: string[]): ConvertCommandOptions | string {
   const values: Partial<ConvertCommandOptions> = {
     overwrite: false,
+    progressInterval: 0,
     resultFormat: "text"
   };
   const seen = new Set<string>();
@@ -151,7 +183,7 @@ function parseConvertOptions(args: string[]): ConvertCommandOptions | string {
       continue;
     }
 
-    if (!["--input", "--output", "--mapping", "--result-format"].includes(option)) {
+    if (!["--input", "--input-format", "--output", "--mapping", "--progress-interval", "--result-format"].includes(option)) {
       return `Unsupported convert option: ${option}`;
     }
     if (seen.has(option)) return `Option ${option} must not be repeated.`;
@@ -164,8 +196,17 @@ function parseConvertOptions(args: string[]): ConvertCommandOptions | string {
     index += 1;
 
     if (option === "--input") values.input = value;
+    if (option === "--input-format") {
+      if (value !== "json" && value !== "jsonl") return "--input-format must be json or jsonl.";
+      values.inputFormat = value;
+    }
     if (option === "--output") values.output = value;
     if (option === "--mapping") values.mapping = value;
+    if (option === "--progress-interval") {
+      const parsed = parseIntegerOption(value, option, true, 1_000_000_000);
+      if (typeof parsed === "string") return parsed;
+      values.progressInterval = parsed;
+    }
     if (option === "--result-format") {
       if (value !== "text" && value !== "json") {
         return "--result-format must be text or json.";
@@ -425,34 +466,64 @@ async function runConvert(options: ConvertCommandOptions, io: CliIo): Promise<nu
   if (validation.status === "failure" || !validation.mapping) {
     return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: validation.diagnostics.map((diagnostic) => ({ ...diagnostic, source: { input: options.mapping, ...diagnostic.source } })), artifacts: [] }, options.resultFormat, io);
   }
-  let records;
-  try {
-    records = options.input === "-" ? await readRecordsFromStdin() : await readRecordsFromFile(options.input);
-  } catch (error) {
-    const diagnostic: Diagnostic = error instanceof InputParseError
-      ? { code: "INPUT_PARSE_ERROR", message: error.message, severity: "error", source: { input: error.sourceName, line: error.line } }
-      : { code: "INPUT_READ_ERROR", message: error instanceof Error ? error.message : "Unable to read input file.", severity: "error", source: { input: options.input } };
-    return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: [diagnostic], artifacts: [] }, options.resultFormat, io);
-  }
   if (!options.overwrite && await outputExists(options.output)) {
     return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: [{ code: "OUTPUT_EXISTS", message: `Output already exists: ${options.output}. Use --overwrite to replace it.`, severity: "error", source: { input: options.output } }], artifacts: [] }, options.resultFormat, io);
   }
-  const conversion = convertRecordsToXlsx(records, validation.mapping);
-  if (conversion.status === "failure" || !conversion.xlsx) return writeExpectedFailure(conversion, options.resultFormat, io);
 
   const temporaryPath = join(dirname(options.output), `.${Date.now()}-${process.pid}.miku-json2xlsx.tmp`);
+  const streaming =
+    options.inputFormat === "jsonl" ||
+    (options.inputFormat === undefined && options.input !== "-" && options.input.toLowerCase().endsWith(".jsonl"));
+  let conversionDetails: Record<string, unknown> = {};
   try {
-    await writeFile(temporaryPath, conversion.xlsx);
+    if (streaming) {
+      const records = options.input === "-"
+        ? readJsonlRecordsFromStream(process.stdin)
+        : readJsonlRecordsFromFile(options.input);
+      const conversion = await convertJsonlStreamToXlsxFile(records, validation.mapping, temporaryPath, {
+        progressInterval: options.progressInterval,
+        onProgress: (count) => io.stderr.write(`progress: ${count} records processed\n`)
+      });
+      if (conversion.status === "failure") {
+        await unlink(temporaryPath).catch(() => undefined);
+        return writeExpectedFailure(conversion, options.resultFormat, io);
+      }
+      conversionDetails = {
+        inputMode: conversion.inputMode,
+        recordsProcessed: conversion.recordsProcessed,
+        rowsWritten: conversion.rowsWritten,
+        diagnostics: conversion.diagnostics
+      };
+    } else {
+      const readOptions = options.inputFormat === undefined ? {} : { format: options.inputFormat };
+      const records = options.input === "-"
+        ? await readRecordsFromStdin(process.stdin, readOptions)
+        : await readRecordsFromFile(options.input, readOptions);
+      const conversion = convertRecordsToXlsx(records, validation.mapping);
+      if (conversion.status === "failure" || !conversion.xlsx) {
+        return writeExpectedFailure(conversion, options.resultFormat, io);
+      }
+      await writeFile(temporaryPath, conversion.xlsx);
+      conversionDetails = { diagnostics: conversion.diagnostics };
+    }
     await rename(temporaryPath, options.output);
   } catch (error) {
     await unlink(temporaryPath).catch(() => undefined);
-    return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: [{ code: "OUTPUT_WRITE_ERROR", message: error instanceof Error ? error.message : "Unable to write XLSX output.", severity: "error", source: { input: options.output } }], artifacts: [] }, options.resultFormat, io);
+    const diagnostic: Diagnostic = error instanceof InputParseError
+      ? { code: "INPUT_PARSE_ERROR", message: error.message, severity: "error", source: { input: error.sourceName, line: error.line } }
+      : { code: streaming ? "STREAM_CONVERSION_ERROR" : "INPUT_READ_ERROR", message: error instanceof Error ? error.message : "Unable to complete conversion.", severity: "error", source: { input: options.input } };
+    return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: [diagnostic], artifacts: [] }, options.resultFormat, io);
   }
-  const result: OperationResult = {
+  const result = {
     status: "success",
     command: "convert",
-    diagnostics: conversion.diagnostics,
-    artifacts: [{ kind: "xlsx", path: options.output }]
+    diagnostics: conversionDetails.diagnostics as Diagnostic[],
+    artifacts: [{ kind: "xlsx", path: options.output }],
+    ...(streaming ? {
+      inputMode: conversionDetails.inputMode,
+      recordsProcessed: conversionDetails.recordsProcessed,
+      rowsWritten: conversionDetails.rowsWritten
+    } : {})
   };
   if (options.resultFormat === "json") io.stdout.write(`${JSON.stringify(result)}\n`);
   else {

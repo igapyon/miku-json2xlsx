@@ -43,9 +43,15 @@ core propertiesへ実行時刻を含めない。同じfixtureとmappingによる
 
 ## Verification
 
-後続のXLSX実装では、同じfixtureとmappingから複数回生成し、次を自動検証する。
+自動テストでは、同じfixtureとmappingから複数回生成し、次を検証する。
 
-- workbookを再読込したsemantic構造が一致する
+- Open XML workbookを再読込したsheet、列、行、セル型、親子関係が一致する
 - diagnosticが安定している
-- byte reproducibilityを保証する範囲のartifact hashが一致する
+- JSON配列経路とJSONLストリーミング経路のartifactがbyte単位で一致する
 - 対象外とした可変metadataが文書化された範囲を超えていない
+
+通常のunit testは、このproductが生成する限定されたstored-ZIP/OOXMLを小さなtest helperで
+再読込する。加えて`npm run test:semantic-roundtrip`は、独立した`miku-xlsx2md`の
+DOM parser経路で生成XLSXをMarkdownへ戻し、sheet順、table範囲、代表値を検証する。
+この追加検証は`MIKU_XLSX2MD_CLI`、または`workplace/miku-xlsx2md`のupstream CLIを使い、
+production dependencyへXML parserを追加しない。

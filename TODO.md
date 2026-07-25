@@ -2,8 +2,8 @@
 
 実装タスクの正式な完了条件はGitHub Issuesを正本とする。このファイルには、リポジトリ内で参照しやすい短い入口だけを置く。
 
-現在の作業ツリーにはIssue #3までの実装と自動テストが含まれる。
-次の未実装タスクはIssue #4のmapping設定と検証である。
+現在の作業ツリーにはIssue #9までの初期スコープ実装と自動テストが含まれる。
+次の作業はGitHub Issuesで新しい課題を定義してから開始する。
 
 - [Issue #1: CLI基盤と決定的な変換実行契約](https://github.com/igapyon/miku-json2xlsx/issues/1)
 - [Issue #2: JSON・JSONL・標準入力](https://github.com/igapyon/miku-json2xlsx/issues/2)

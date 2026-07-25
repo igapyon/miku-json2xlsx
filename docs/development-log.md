@@ -1,5 +1,34 @@
 # Development Log
 
+## 2026-07-25 End-to-End Verification and User Contract
+
+### Scope
+
+- GitHub Issue #9
+
+### Adopted decisions
+
+- JSON配列、JSONL、単一objectの代表fixtureを保持する
+- 生成XLSXをOpen XMLから再読込し、sheet、列、行、セル型、親子関係を検証する
+- JSON配列とJSONLの同一データがbyte単位で同じworkbookになることを検証する
+- 独立した`miku-xlsx2md` DOM経路のsemantic roundtripを任意の強化testとして用意する
+- READMEへinstall、inspect、mapping、convert、warning、失敗時終了コードを集約する
+- Agent向けJSON stream、result、diagnostic、exit code、atomicity契約を独立文書にする
+
+## 2026-07-25 Streaming JSONL Conversion
+
+### Scope
+
+- GitHub Issue #8
+
+### Adopted decisions
+
+- mappingを列・型契約とし、JSONLを1 recordずつ処理する
+- worksheet XMLとZIP/XLSXを一時file経由で逐次生成する
+- mapping外のleaf pathをwarningで明示し、型不一致は停止する
+- progressをstderrへ限定し、JSON resultへ処理record数とsheet別行数を含める
+- mappingなしのstreaming推測変換は行わず、`inspect`と明示mappingを分離する
+
 ## 2026-07-25 Conversion Warning and Excel Safety
 
 ### Scope
