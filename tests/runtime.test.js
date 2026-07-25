@@ -8,6 +8,7 @@ import {
   inspectRecords,
   productName,
   productVersion,
+  parseAndValidateMapping,
   readRecords,
   readRecordsFromFile,
   readRecordsFromStdin
@@ -147,5 +148,57 @@ describe("record inspection", () => {
     });
     expect(report.paths.every((path) => path.samples.length <= 1)).toBe(true);
     expect(report.paths.flatMap((path) => path.samples).every((sample) => sample.length <= 24)).toBe(true);
+  });
+});
+
+describe("mapping validation", () => {
+  it("validates a deterministic root and child sheet mapping", () => {
+    const mapping = JSON.parse(readFileSync(new URL("./fixtures/mapping-valid.json", import.meta.url), "utf8"));
+    const result = parseAndValidateMapping(JSON.stringify(mapping));
+    expect(result).toMatchObject({
+      status: "success",
+      diagnostics: [],
+      mapping: { schemaVersion: 1 }
+    });
+    expect(result.mapping?.sheets[0]).toMatchObject({
+      name: "Records",
+      kind: "root",
+      columns: expect.arrayContaining([expect.objectContaining({ name: "id", type: "number" })])
+    });
+    expect(result.mapping?.sheets[1]).toMatchObject({
+      name: "Tags",
+      kind: "child",
+      parentSheet: "Records",
+      childOrderColumn: "tag_order"
+    });
+  });
+
+  it("reports mapping locations for invalid schema details", () => {
+    const result = parseAndValidateMapping(
+      JSON.stringify({
+        schemaVersion: 2,
+        extra: true,
+        sheets: [
+          {
+            name: "Records",
+            kind: "root",
+            sourcePath: "$",
+            recordIdColumn: "id",
+            sourceRecordColumn: "id",
+            columns: [{ name: "id", sourcePath: "id", type: "decimal" }]
+          }
+        ]
+      })
+    );
+    expect(result.status).toBe("failure");
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: "MAPPING_UNSUPPORTED_SCHEMA_VERSION", source: { jsonPath: "$.schemaVersion" } }),
+        expect.objectContaining({ code: "MAPPING_UNKNOWN_PROPERTY", source: { jsonPath: "$.extra" } }),
+        expect.objectContaining({ code: "MAPPING_INVALID_JSON_PATH", source: { jsonPath: "$.sheets[0].columns[0].sourcePath" } }),
+        expect.objectContaining({ code: "MAPPING_INVALID_COLUMN_TYPE", source: { jsonPath: "$.sheets[0].columns[0].type" } }),
+        expect.objectContaining({ code: "MAPPING_COLUMN_NAME_COLLISION" })
+      ])
+    );
   });
 });

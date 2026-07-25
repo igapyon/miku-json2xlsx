@@ -8,7 +8,7 @@
 
 新規プロジェクトの初期CLI基盤です。現時点で実装されているのは `--help`、`--version`、
 基本 `convert` command契約、JSON / JSONLのruntime入力API、入力構造を調べる`inspect`、
-TypeScript build、unit test、CLI/runtime bundle生成です。XLSX変換はまだ実装されておらず、
+mapping設定を検証する`validate-mapping`、TypeScript build、unit test、CLI/runtime bundle生成です。XLSX変換はまだ実装されておらず、
 正しい `convert` 呼び出しには`CONVERSION_NOT_IMPLEMENTED` diagnosticと終了コード`1`を返します。
 
 実装予定と完了条件は [GitHub Issues](https://github.com/igapyon/miku-json2xlsx/issues) と [docs/project-goal.md](./docs/project-goal.md) を参照してください。
@@ -36,6 +36,7 @@ JSON / JSONLのpath、型、欠損、null、配列要素型を調査します。
 ```bash
 npm run cli -- inspect --input tests/fixtures/inspect-records.json
 npm run cli -- inspect --input tests/fixtures/inspect-records.json --result-format json
+npm run cli -- validate-mapping --mapping tests/fixtures/mapping-valid.json --result-format json
 ```
 
 buildとtestを実行します。
@@ -96,6 +97,7 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 - [プロジェクト目標](./docs/project-goal.md)
 - [現在のCLI契約](./docs/cli-contract.md)
 - [inspect result schema](./docs/inspect-schema.md)
+- [mapping schema](./docs/mapping-schema.md)
 - [再現性契約](./docs/reproducibility.md)
 - [miku-soft共有reference](./docs/miku-soft-reference.md)
 - [初期構築記録](./docs/development-log.md)

@@ -21,6 +21,15 @@ export type {
 export { InputParseError, readRecords } from "./record-reader.ts";
 export type { InputFormat, InputRecord, ReadRecordsOptions } from "./record-reader.ts";
 export { readRecordsFromFile, readRecordsFromStdin } from "./node-input.ts";
+export { MAPPING_SCHEMA_VERSION, parseAndValidateMapping, validateMapping } from "./mapping.ts";
+export type {
+  Mapping,
+  MappingColumn,
+  MappingColumnType,
+  MappingSheet,
+  MappingSheetKind,
+  MappingValidationResult
+} from "./mapping.ts";
 
 export const productName = PRODUCT_NAME;
 export const productVersion = packageJson.version;

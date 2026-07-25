@@ -1,5 +1,25 @@
 # Development Log
 
+## 2026-07-25 Mapping Validation
+
+### Scope
+
+- GitHub Issue #4
+- 再現可能なJSON mapping v1とCLI事前検証
+
+### Adopted decisions
+
+- 初期mapping形式は外部YAML parserを導入しないUTF-8 JSONとする
+- mappingは1つのroot sheetと必要に応じたchild sheetを明示し、配列childは`[]` JSON pathで表す
+- rootのrecord IDと入力record追跡列、childの親ID・child順・入力record追跡列をmappingへ明示する
+- column typeは`string`、`number`、`boolean`、`datetime`、`json`に固定する
+- `validate-mapping`は変換を開始せず、未知キー、path、重複、衝突、親sheet、型を`MAPPING_*` diagnosticとして返す
+
+### Deferred
+
+- 入力レコードを読んだmapping pathの存在確認と実変換への接続
+- XLSX writerと実際のtracking列の出力
+
 ## 2026-07-25 Input Inspection
 
 ### Scope
