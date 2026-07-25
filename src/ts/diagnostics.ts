@@ -5,6 +5,8 @@ export interface DiagnosticSource {
   line?: number;
   recordNumber?: number;
   jsonPath?: string;
+  sheet?: string;
+  column?: string;
 }
 
 export interface Diagnostic {

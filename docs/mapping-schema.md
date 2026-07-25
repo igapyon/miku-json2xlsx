@@ -40,7 +40,12 @@ column pathはそのsheet path自身か子孫である必要がある。`root` �
 `sourceRecordColumn` を明示する。これらはXLSX実装時に生成される追跡列であり、通常列と同名にできない。
 
 column `type` は `string`、`number`、`boolean`、`datetime`、`json` のいずれかである。入力順、sheet配列順、
-column配列順は将来の変換でそのままsheet順とcolumn順の決定根拠になる。
+column配列順は変換時のsheet順とcolumn順になる。sheet名はExcelの31文字制限と
+禁止文字を満たし、大文字小文字だけが異なる名前を重複させない。
+
+v1のchild変換はroot sheetを直接parentに持ち、`sourcePath`末尾に1つの`[]`を置く。
+多段のchild-of-childおよび1つのsheet pathに複数の`[]`を持つ変換は明示的な
+`CONVERSION_*_NOT_SUPPORTED` diagnosticで停止する。
 
 ## Validation
 
@@ -52,5 +57,5 @@ npm run cli -- validate-mapping --mapping mapping.json --result-format json
 
 成功時はmappingを含むJSON resultを標準出力へ出し、失敗時は `status: "failure"` と
 `MAPPING_*` diagnosticを返す。未知プロパティ、schema version、重複sheet/column、tracking列との衝突、
-未解決の親sheet、不正なtypeとpathを事前に検出する。入力データ内にmapping pathが存在するかの検査は、
-次の変換実装でJSON/JSONL入力と組み合わせて行う。
+未解決の親sheet、不正なsheet名、type、pathを事前に検出する。変換時にはchild pathが
+実際に配列であることも検証し、配列以外なら`CONVERSION_CHILD_ARRAY_REQUIRED`を返す。

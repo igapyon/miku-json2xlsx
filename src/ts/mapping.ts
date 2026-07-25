@@ -49,6 +49,7 @@ const SHEET_KEYS = new Set([
 ]);
 const COLUMN_KEYS = new Set(["name", "sourcePath", "type"]);
 const JSON_PATH = /^\$(?:\.[A-Za-z_][A-Za-z0-9_]*|\[\])*$/;
+const INVALID_SHEET_NAME = /[\\/?*[\]:]/;
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -134,6 +135,7 @@ export function validateMapping(value: unknown): MappingValidationResult {
 
   const sheets: MappingSheet[] = [];
   const sheetNames = new Set<string>();
+  const normalizedSheetNames = new Set<string>();
   let rootCount = 0;
 
   for (const [sheetIndex, rawSheet] of value.sheets.entries()) {
@@ -146,10 +148,23 @@ export function validateMapping(value: unknown): MappingValidationResult {
     const name = requiredString(rawSheet, "name", sheetPath, diagnostics);
     const kind = requiredString(rawSheet, "kind", sheetPath, diagnostics);
     const sourcePath = requiredString(rawSheet, "sourcePath", sheetPath, diagnostics);
-    if (name && sheetNames.has(name)) {
-      diagnostics.push(diagnostic("MAPPING_DUPLICATE_SHEET", `Sheet name is duplicated: ${name}`, `${sheetPath}.name`));
+    if (name) {
+      const normalizedName = name.toLowerCase();
+      if (normalizedSheetNames.has(normalizedName)) {
+        diagnostics.push(diagnostic("MAPPING_DUPLICATE_SHEET", `Sheet name is duplicated for Excel: ${name}`, `${sheetPath}.name`));
+      }
+      if (name.length > 31 || INVALID_SHEET_NAME.test(name) || name.startsWith("'") || name.endsWith("'")) {
+        diagnostics.push(
+          diagnostic(
+            "MAPPING_INVALID_SHEET_NAME",
+            "Sheet name must be at most 31 characters and must satisfy Excel sheet-name restrictions.",
+            `${sheetPath}.name`
+          )
+        );
+      }
+      sheetNames.add(name);
+      normalizedSheetNames.add(normalizedName);
     }
-    if (name) sheetNames.add(name);
     if (kind !== "root" && kind !== "child") {
       diagnostics.push(diagnostic("MAPPING_INVALID_SHEET_KIND", "kind must be root or child.", `${sheetPath}.kind`));
     }

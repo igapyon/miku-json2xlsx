@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -12,6 +14,25 @@ function runCli(args, options = {}) {
     encoding: "utf8",
     ...options
   });
+}
+
+function readStoredZipEntries(path) {
+  const data = readFileSync(path);
+  const entries = new Map();
+  let offset = 0;
+  while (data.readUInt32LE(offset) === 0x04034b50) {
+    const compressedSize = data.readUInt32LE(offset + 18);
+    const nameLength = data.readUInt16LE(offset + 26);
+    const extraLength = data.readUInt16LE(offset + 28);
+    const nameStart = offset + 30;
+    const dataStart = nameStart + nameLength + extraLength;
+    entries.set(
+      data.subarray(nameStart, nameStart + nameLength).toString("utf8"),
+      data.subarray(dataStart, dataStart + compressedSize)
+    );
+    offset = dataStart + compressedSize;
+  }
+  return entries;
 }
 
 describe("miku-json2xlsx CLI scaffold", () => {
@@ -44,7 +65,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
     ]) {
       expect(result.stdout).toContain(section);
     }
-    expect(result.stdout).toContain("CONVERSION_NOT_IMPLEMENTED");
+    expect(result.stdout).toContain("mapped child arrays");
     expect(result.stdout).toContain("--input <path|->");
   });
 
@@ -63,53 +84,227 @@ describe("miku-json2xlsx CLI scaffold", () => {
     expect(result.stderr).toContain("Use --help or --version without other arguments.");
   });
 
-  it("accepts the minimum convert contract and reports the expected unimplemented failure", () => {
+  it("converts flat records into a typed XLSX workbook", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-"));
+    const output = join(directory, "records.xlsx");
     const result = runCli([
       "convert",
       "--input",
-      "records.json",
+      "tests/fixtures/flat-records.json",
       "--output",
-      "records.xlsx",
+      output,
       "--mapping",
-      "mapping.json"
+      "tests/fixtures/mapping-flat.json",
+      "--result-format",
+      "json"
     ]);
 
-    expect(result.status).toBe(1);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain("error: [CONVERSION_NOT_IMPLEMENTED]");
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({
+      status: "success",
+      command: "convert",
+      diagnostics: [],
+      artifacts: [{ kind: "xlsx", path: output }]
+    });
+    const entries = readStoredZipEntries(output);
+    expect([...entries.keys()]).toEqual([...entries.keys()].sort());
+    expect(entries.has("[Content_Types].xml")).toBe(true);
+    const workbook = entries.get("xl/workbook.xml").toString("utf8");
+    expect(workbook).toContain('<sheet name="Records" sheetId="1" r:id="rId1"/>');
+    const sheet = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(sheet).toContain('<c r="A1" t="inlineStr" s="2">');
+    expect(sheet).toContain('<c r="A2"><v>1</v></c>');
+    expect(sheet).toContain('<c r="B2" t="inlineStr">');
+    expect(sheet).toContain('<c r="C2" t="b"><v>1</v></c>');
+    expect(sheet).toContain('<c r="D2" s="1"><v>');
+    expect(sheet).toContain('state="frozen"');
+    expect(sheet).toContain('<autoFilter ref="A1:F3"/>');
   });
 
-  it("writes one structured result to stdout in JSON mode", () => {
+  it("flattens nested objects and expands child arrays into linked sheets", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-"));
+    const output = join(directory, "nested.xlsx");
     const result = runCli([
       "convert",
       "--input",
-      "-",
+      "tests/fixtures/nested-records.json",
       "--output",
-      "records.xlsx",
+      output,
       "--mapping",
-      "mapping.json",
-      "--overwrite",
+      "tests/fixtures/mapping-nested.json",
+      "--result-format",
+      "json"
+    ]);
+
+    expect(result.status).toBe(0);
+    const entries = readStoredZipEntries(output);
+    const workbook = entries.get("xl/workbook.xml").toString("utf8");
+    expect(workbook).toContain('<sheet name="Records" sheetId="1" r:id="rId1"/>');
+    expect(workbook).toContain('<sheet name="Tags" sheetId="2" r:id="rId2"/>');
+    expect(workbook).toContain('<sheet name="Orders" sheetId="3" r:id="rId3"/>');
+
+    const root = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(root).toContain('<c r="C2"><v>30</v></c>');
+    expect(root).toContain('<c r="C3"><v>41</v></c>');
+
+    const tags = entries.get("xl/worksheets/sheet2.xml").toString("utf8");
+    expect(tags).toContain('<dimension ref="A1:D4"/>');
+    expect(tags).toContain('<c r="A2" t="inlineStr"><is><t xml:space="preserve">alpha</t>');
+    expect(tags).toContain('<c r="B2"><v>1</v></c>');
+    expect(tags).toContain('<c r="C3"><v>2</v></c>');
+    expect(tags).toContain('<c r="B4"><v>2</v></c>');
+
+    const orders = entries.get("xl/worksheets/sheet3.xml").toString("utf8");
+    expect(orders).toContain('<dimension ref="A1:E3"/>');
+    expect(orders).toContain('<c r="A2" t="inlineStr"><is><t xml:space="preserve">A-1</t>');
+    expect(orders).toContain('<c r="B2"><v>2</v></c>');
+    expect(orders).toContain('<c r="C3"><v>1</v></c>');
+    expect(orders).toContain('<c r="D3"><v>2</v></c>');
+  });
+
+  it("reports a mapped child path that is not an array", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-"));
+    const output = join(directory, "invalid-child.xlsx");
+    const result = runCli(
+      [
+        "convert",
+        "--input",
+        "-",
+        "--output",
+        output,
+        "--mapping",
+        "tests/fixtures/mapping-nested.json",
+        "--result-format",
+        "json"
+      ],
+      {
+        input: JSON.stringify({
+          id: 1,
+          name: "Alice",
+          profile: { age: 30 },
+          tags: "not-an-array",
+          orders: []
+        })
+      }
+    );
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "failure",
+      diagnostics: [
+        {
+          code: "CONVERSION_CHILD_ARRAY_REQUIRED",
+          source: { recordNumber: 1, jsonPath: "$.tags[]" }
+        }
+      ]
+    });
+  });
+
+  it("reports precision, type coercion, and formula-injection warnings without losing the artifact", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-"));
+    const output = join(directory, "warnings.xlsx");
+    const result = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/warning-records.json",
+      "--output",
+      output,
+      "--mapping",
+      "tests/fixtures/mapping-flat.json",
+      "--result-format",
+      "json"
+    ]);
+
+    expect(result.status).toBe(0);
+    const payload = JSON.parse(result.stdout);
+    expect(payload.status).toBe("success");
+    expect(payload.diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
+      "EXCEL_NUMBER_PRECISION_RISK",
+      "EXCEL_FORMULA_INJECTION_PREVENTED",
+      "CONVERSION_TYPE_COERCED"
+    ]);
+    expect(payload.diagnostics[0].source).toMatchObject({
+      recordNumber: 1,
+      jsonPath: "$.id",
+      sheet: "Records",
+      column: "id"
+    });
+    const sheet = readStoredZipEntries(output).get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(sheet).toContain('<c r="A2" t="inlineStr">');
+    expect(sheet).toContain('>9007199254740992</t>');
+    expect(sheet).toContain('<c r="B2" t="inlineStr">');
+    expect(sheet).toContain('>=SUM(A1:A2)</t>');
+    expect(sheet).not.toContain("<f>");
+
+    const textResult = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/warning-records.json",
+      "--output",
+      output,
+      "--mapping",
+      "tests/fixtures/mapping-flat.json",
+      "--overwrite"
+    ]);
+    expect(textResult.status).toBe(0);
+    expect(textResult.stderr).toContain("warning: [EXCEL_FORMULA_INJECTION_PREVENTED]");
+    expect(textResult.stdout).toContain("Wrote XLSX:");
+  });
+
+  it("stops before writing text beyond Excel's cell limit", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-"));
+    const output = join(directory, "too-long.xlsx");
+    const result = runCli(
+      [
+        "convert",
+        "--input",
+        "-",
+        "--output",
+        output,
+        "--mapping",
+        "tests/fixtures/mapping-flat.json",
+        "--result-format",
+        "json"
+      ],
+      {
+        input: JSON.stringify({
+          id: 1,
+          name: "x".repeat(32_768),
+          active: true,
+          createdAt: "2026-07-25T12:00:00.000Z"
+        })
+      }
+    );
+
+    expect(result.status).toBe(1);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "failure",
+      diagnostics: [{ code: "EXCEL_CELL_TEXT_LIMIT", source: { sheet: "Records", column: "name" } }]
+    });
+    expect(existsSync(output)).toBe(false);
+  });
+
+  it("protects an existing output unless --overwrite is specified", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-"));
+    const output = join(directory, "records.xlsx");
+    const first = runCli(["convert", "--input", "tests/fixtures/flat-records.json", "--output", output, "--mapping", "tests/fixtures/mapping-flat.json"]);
+    expect(first.status).toBe(0);
+    const result = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/flat-records.json",
+      "--output",
+      output,
+      "--mapping",
+      "tests/fixtures/mapping-flat.json",
       "--result-format",
       "json"
     ]);
 
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("");
-    expect(JSON.parse(result.stdout)).toEqual({
-      status: "failure",
-      command: "convert",
-      diagnostics: [
-        {
-          code: "CONVERSION_NOT_IMPLEMENTED",
-          message: "The convert command contract is available, but XLSX generation is not implemented yet.",
-          severity: "error",
-          source: {
-            input: "-"
-          }
-        }
-      ],
-      artifacts: []
-    });
+    expect(JSON.parse(result.stdout)).toMatchObject({ status: "failure", diagnostics: [{ code: "OUTPUT_EXISTS" }] });
   });
 
   it("rejects missing options and binary stdout as invalid usage", () => {
