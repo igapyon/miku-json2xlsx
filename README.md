@@ -7,9 +7,10 @@
 ## 現在の状態
 
 新規プロジェクトの初期CLI基盤です。現時点で実装されているのは `--help`、`--version`、
-基本 `convert` command契約、JSON / JSONLのruntime入力API、入力構造を調べる`inspect`、
-mapping設定を検証する`validate-mapping`、TypeScript build、unit test、CLI/runtime bundle生成です。XLSX変換はまだ実装されておらず、
-正しい `convert` 呼び出しには`CONVERSION_NOT_IMPLEMENTED` diagnosticと終了コード`1`を返します。
+JSON / JSONLのruntime入力API、入力構造を調べる`inspect`、mapping設定を検証する
+`validate-mapping`、およびmappingに従う型付きXLSX変換です。ネストしたobjectはroot列へ
+フラット化し、子配列は親ID・子順序・入力record番号を持つ別sheetへ展開します。
+型変換、unsafe integer、数式注入対策、Excel上限は構造化diagnosticとして報告します。
 
 実装予定と完了条件は [GitHub Issues](https://github.com/igapyon/miku-json2xlsx/issues) と [docs/project-goal.md](./docs/project-goal.md) を参照してください。
 
@@ -37,6 +38,8 @@ JSON / JSONLのpath、型、欠損、null、配列要素型を調査します。
 npm run cli -- inspect --input tests/fixtures/inspect-records.json
 npm run cli -- inspect --input tests/fixtures/inspect-records.json --result-format json
 npm run cli -- validate-mapping --mapping tests/fixtures/mapping-valid.json --result-format json
+npm run cli -- convert --input tests/fixtures/flat-records.json --output records.xlsx --mapping tests/fixtures/mapping-flat.json
+npm run cli -- convert --input tests/fixtures/nested-records.json --output nested.xlsx --mapping tests/fixtures/mapping-nested.json
 ```
 
 buildとtestを実行します。
@@ -78,6 +81,8 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 ## 設計境界
 
 - product coreとCLIはこのリポジトリで管理します。
+- Office packageの低レベル方針は`miku-ms-office-core`、XLSX組立の責務分離は
+  `miku-md2xlsx`を参照し、JSON mapping固有の変換意味はこのリポジトリで管理します。
 - CLIはローカルファイルと標準入力を扱うlocal-first設計とします。
 - 同じ入力とmappingから、同じシート、列、行、セル値を再現できることを重視します。
 - warning、unsupported、lossyな変換を構造化して報告します。
@@ -98,6 +103,7 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 - [現在のCLI契約](./docs/cli-contract.md)
 - [inspect result schema](./docs/inspect-schema.md)
 - [mapping schema](./docs/mapping-schema.md)
+- [変換diagnosticとExcel安全対策](./docs/conversion-diagnostics.md)
 - [再現性契約](./docs/reproducibility.md)
 - [miku-soft共有reference](./docs/miku-soft-reference.md)
 - [初期構築記録](./docs/development-log.md)

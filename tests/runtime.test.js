@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
+  convertRecordsToXlsx,
   getProductInfo,
   InputParseError,
   inspectRecords,
@@ -200,5 +201,70 @@ describe("mapping validation", () => {
         expect.objectContaining({ code: "MAPPING_COLUMN_NAME_COLLISION" })
       ])
     );
+  });
+
+  it("rejects Excel-invalid and case-insensitively duplicated sheet names", () => {
+    const result = parseAndValidateMapping(
+      JSON.stringify({
+        schemaVersion: 1,
+        sheets: [
+          {
+            name: "Records",
+            kind: "root",
+            sourcePath: "$",
+            recordIdColumn: "record_id",
+            sourceRecordColumn: "source_record",
+            columns: [{ name: "id", sourcePath: "$.id", type: "number" }]
+          },
+          {
+            name: "records",
+            kind: "child",
+            sourcePath: "$.items[]",
+            parentSheet: "Records",
+            parentIdColumn: "parent_id",
+            childOrderColumn: "child_order",
+            sourceRecordColumn: "source_record",
+            columns: [{ name: "item", sourcePath: "$.items[]", type: "string" }]
+          },
+          {
+            name: "Invalid/Sheet",
+            kind: "child",
+            sourcePath: "$.other[]",
+            parentSheet: "Records",
+            parentIdColumn: "parent_id",
+            childOrderColumn: "child_order",
+            sourceRecordColumn: "source_record",
+            columns: [{ name: "item", sourcePath: "$.other[]", type: "string" }]
+          }
+        ]
+      })
+    );
+
+    expect(result.status).toBe("failure");
+    expect(result.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: "MAPPING_DUPLICATE_SHEET" }),
+        expect.objectContaining({ code: "MAPPING_INVALID_SHEET_NAME" })
+      ])
+    );
+  });
+});
+
+describe("XLSX conversion runtime", () => {
+  it("exposes the same deterministic conversion core used by the CLI", () => {
+    const records = readRecords(
+      readFileSync(new URL("./fixtures/nested-records.json", import.meta.url), "utf8"),
+      { sourceName: "nested-records.json" }
+    );
+    const validation = parseAndValidateMapping(
+      readFileSync(new URL("./fixtures/mapping-nested.json", import.meta.url), "utf8")
+    );
+    expect(validation.status).toBe("success");
+
+    const first = convertRecordsToXlsx(records, validation.mapping);
+    const second = convertRecordsToXlsx(records, validation.mapping);
+    expect(first).toMatchObject({ status: "success", command: "convert", diagnostics: [] });
+    expect(first.xlsx).toBeInstanceOf(Uint8Array);
+    expect(Buffer.from(first.xlsx)).toEqual(Buffer.from(second.xlsx));
   });
 });

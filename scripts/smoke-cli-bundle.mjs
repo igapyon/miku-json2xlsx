@@ -1,4 +1,6 @@
 import { spawnSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const cliBundle = path.resolve("bundle/miku-json2xlsx.mjs");
@@ -10,31 +12,32 @@ for (const args of [["--help"], ["--version"]]) {
   }
 }
 
+const outputPath = path.join(mkdtempSync(path.join(tmpdir(), "miku-json2xlsx-bundle-")), "records.xlsx");
 const convertResult = spawnSync(
   process.execPath,
   [
     cliBundle,
     "convert",
     "--input",
-    "records.json",
+    "tests/fixtures/flat-records.json",
     "--output",
-    "records.xlsx",
+    outputPath,
     "--mapping",
-    "mapping.json",
+    "tests/fixtures/mapping-flat.json",
     "--result-format",
     "json"
   ],
   { encoding: "utf8" }
 );
-if (convertResult.status !== 1) {
-  throw new Error(`CLI bundle convert contract returned ${convertResult.status}: ${convertResult.stderr}`);
+if (convertResult.status !== 0) {
+  throw new Error(`CLI bundle convert returned ${convertResult.status}: ${convertResult.stderr}`);
 }
 const convertPayload = JSON.parse(convertResult.stdout);
 if (
-  convertPayload.status !== "failure" ||
-  convertPayload.diagnostics?.[0]?.code !== "CONVERSION_NOT_IMPLEMENTED"
+  convertPayload.status !== "success" ||
+  convertPayload.artifacts?.[0]?.path !== outputPath
 ) {
-  throw new Error("CLI bundle convert contract returned an unexpected result.");
+  throw new Error("CLI bundle convert returned an unexpected result.");
 }
 
 const inspectResult = spawnSync(
@@ -53,4 +56,4 @@ if (
   throw new Error("CLI bundle inspect returned an unexpected result.");
 }
 
-console.log("[smoke:bundle] --help, --version, convert contract, and inspect passed");
+console.log("[smoke:bundle] --help, --version, convert, and inspect passed");

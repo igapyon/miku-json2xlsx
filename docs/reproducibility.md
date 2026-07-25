@@ -31,6 +31,11 @@ XLSXはZIP containerとXML partsから構成されるため、内容に関係し
 採用するXLSX writerでbyte単位の固定が不可能な項目は、実装時にこの文書へ明記する。
 その場合もsemantic reproducibilityの検証から除外せず、可変metadataだけを正規化して比較する。
 
+初期XLSX writerは `miku-ms-office-core 0.6.0` の再現可能なZIP write policyと、
+`miku-md2xlsx 0.9.5` の「低レベルOffice package基盤とproduct固有XLSX XMLを分離する」
+構成を参照している。ZIP entryはpath順に固定し、timestampは1980-01-01 00:00:00へ固定する。
+core propertiesへ実行時刻を含めない。同じfixtureとmappingによるbyte hash一致を検証する。
+
 ## Failure atomicity
 
 既存出力はdefaultで保護し、`--overwrite` 指定時だけ置換する。

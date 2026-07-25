@@ -1,5 +1,44 @@
 # Development Log
 
+## 2026-07-25 Conversion Warning and Excel Safety
+
+### Scope
+
+- GitHub Issue #7
+
+### Adopted decisions
+
+- string列へ来たnumber/booleanはwarning付きで文字列化する
+- formulaとして解釈され得るprefixの文字列はinline stringとして保存しwarningを返す
+- unsafe integerはExcel numberへ渡さず文字列として保存しprecision warningを返す
+- diagnostic sourceへrecord、line、JSON path、sheet、columnを保持する
+- warningを含む安全な変換はsuccessとし、JSON resultとtext stderrの双方で報告する
+- cell text、sheet row、sheet columnのExcel上限超過はartifact反映前に停止する
+- 上限超過時の黙った切り捨てと自動sheet分割は行わない
+
+## 2026-07-25 Typed XLSX and Child Sheets
+
+### Scope
+
+- GitHub Issue #5
+- GitHub Issue #6
+
+### Adopted decisions
+
+- `miku-ms-office-core 0.6.0`の再現可能なZIP policyと`miku-md2xlsx 0.9.5`の責務分離を参照する
+- Office package基盤とJSON mapping固有のXLSX XML生成を分離する
+- rootのネストobjectをmapping pathに従って列へフラット化する
+- rootを直接parentに持つ子配列をmapping順の別sheetへ展開する
+- 子行へ安定した親record ID、1始まりの子順序、入力record番号を保持する
+- sheet名はExcel制約と大文字小文字を無視した重複を事前検証する
+- 固定ZIP timestamp、安定entry順、実行時刻を含まないpropertiesによりbyte再現性を保つ
+- 一時fileへの生成完了後に出力へrenameし、既存出力は`--overwrite`なしでは保護する
+
+### Initial scope boundary
+
+- child-of-childと1つのchild sourcePathに複数の`[]`を持つ展開は後続設計とする
+- 型揺れ、数式注入、巨大数値、XLSX上限のwarning体系はIssue #7で扱う
+
 ## 2026-07-25 Mapping Validation
 
 ### Scope

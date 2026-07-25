@@ -2,8 +2,8 @@
 
 ## 現在の実装
 
-現在はmetadata command、入力構造を調査する`inspect`、mapping schemaを検証する
-`validate-mapping`、将来の変換処理に先立つ`convert` command契約を実装している。
+metadata command、入力構造を調査する`inspect`、mapping schemaを検証する
+`validate-mapping`、およびroot/child mappingに従う型付きXLSX変換を実装している。
 
 ```bash
 npm run cli -- --help
@@ -20,10 +20,9 @@ npm run cli -- convert \
 
 `validate-mapping` は変換を行わず、UTF-8 JSON mappingのschema、JSON path、sheetとcolumnの
 名前衝突、追跡列、親sheet、型を検証する。詳細は[mapping-schema.md](./mapping-schema.md)を参照する。
-`convert` は入力、出力、mapping、overwrite、result formatの引数を検証する。
-XLSX生成はまだ実装していないため、正しい呼び出しには
-`CONVERSION_NOT_IMPLEMENTED` diagnosticを返し、終了コードは `1` になる。
-この段階では入力ファイル、mappingファイル、出力ファイルを読み書きしない。
+`convert` は入力とmappingを読み、root recordのネストしたobjectを列へフラット化し、
+子配列を親ID付きの別sheetへ展開する。既存出力は`--overwrite`なしでは保護し、
+一時ファイルへの生成が成功してから出力先へ反映する。
 
 ## Convert command
 
@@ -42,8 +41,9 @@ miku-json2xlsx convert \
 - `--overwrite`: 既存出力の置換を明示的に許可する
 - `--result-format`: `text` または `json`。defaultは `text`
 
-実際のJSON / JSONL読込はruntime APIとして実装済みだが、CLI conversionとの接続は後続Issueで扱う。
-XLSX生成は後続Issueの責務である。
+JSON / JSONL読込はruntime APIと同じ経路で行う。sheetとcolumnはmapping順、rowは
+入力順・子配列順を維持する。v1のchild sheetはroot sheetを直接parentに持ち、
+sourcePath末尾に1つの`[]`を置く形式を扱う。
 
 ## Inspect command
 
@@ -98,19 +98,15 @@ mappingが有効なら終了コード`0`、不正または読込不能なら構�
 
 ```json
 {
-  "status": "failure",
+  "status": "success",
   "command": "convert",
-  "diagnostics": [
+  "diagnostics": [],
+  "artifacts": [
     {
-      "code": "CONVERSION_NOT_IMPLEMENTED",
-      "message": "The convert command contract is available, but XLSX generation is not implemented yet.",
-      "severity": "error",
-      "source": {
-        "input": "records.json"
-      }
+      "kind": "xlsx",
+      "path": "records.xlsx"
     }
-  ],
-  "artifacts": []
+  ]
 }
 ```
 
@@ -120,6 +116,9 @@ mappingが有効なら終了コード`0`、不正または読込不能なら構�
 - `message`: 人が読める説明
 - `severity`: `info`、`warning`、`error`
 - `source`: 入力名、行番号、record番号、JSON pathなどの任意のsource location
+
+変換warningとExcel制約のcode、保存または停止policyは
+[conversion-diagnostics.md](./conversion-diagnostics.md)を参照する。
 
 ## Generated artifacts
 
@@ -134,22 +133,18 @@ mappingが有効なら終了コード`0`、不正または読込不能なら構�
 
 ## Overwrite契約
 
-現在の `convert` foundationはファイルを生成しない。
-XLSX生成後は、既存の `--output` をdefaultで保護し、`--overwrite` 指定時だけ置換する。
+既存の `--output` をdefaultで保護し、`--overwrite` 指定時だけ置換する。
 出力途中の失敗で不完全なXLSXを完成artifactとして残さない。
 
 ## 未実装の将来機能
 
 次は計画中であり、現在のCLIで利用できる機能ではない。
 
-- CLI conversionからのJSON、JSONL、stdin読込（runtime APIは実装済み）
-- XLSX artifact生成
-- 実変換のtext summaryとwarning
-- 実変換でのoverwrite
+- 巨大JSONLのstreaming変換
 
 ## Runtime入力API
 
-変換CLIの実装に先立ち、runtime bundleはJSON配列、単一JSONオブジェクト、JSONLを
+runtime bundleと変換CLIはJSON配列、単一JSONオブジェクト、JSONLを
 統一的なレコード列へ読み取るAPIを提供する。
 
 - `readRecords(text, options)`: 文字列を同期的に読む

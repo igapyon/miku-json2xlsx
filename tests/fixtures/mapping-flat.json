@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "sheets": [
+    {
+      "name": "Records",
+      "kind": "root",
+      "sourcePath": "$",
+      "recordIdColumn": "record_id",
+      "sourceRecordColumn": "source_record",
+      "columns": [
+        { "name": "id", "sourcePath": "$.id", "type": "number" },
+        { "name": "name", "sourcePath": "$.name", "type": "string" },
+        { "name": "active", "sourcePath": "$.active", "type": "boolean" },
+        { "name": "created_at", "sourcePath": "$.createdAt", "type": "datetime" }
+      ]
+    }
+  ]
+}

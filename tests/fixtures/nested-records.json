@@ -1,0 +1,19 @@
+[
+  {
+    "id": 101,
+    "name": "Alice",
+    "profile": { "age": 30 },
+    "tags": ["alpha", "beta"],
+    "orders": [
+      { "sku": "A-1", "quantity": 2 },
+      { "sku": "B-2", "quantity": 1 }
+    ]
+  },
+  {
+    "id": 102,
+    "name": "Bob",
+    "profile": { "age": 41 },
+    "tags": ["gamma"],
+    "orders": []
+  }
+]

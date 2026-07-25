@@ -1,5 +1,6 @@
 import packageJson from "../../package.json" with { type: "json" };
-import { readFile } from "node:fs/promises";
+import { access, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 
 import type { Diagnostic, OperationResult } from "./diagnostics.ts";
 import { inspectRecords } from "./inspector.ts";
@@ -8,6 +9,7 @@ import { readRecordsFromFile, readRecordsFromStdin } from "./node-input.ts";
 import { InputParseError } from "./record-reader.ts";
 import type { InputFormat } from "./record-reader.ts";
 import { parseAndValidateMapping } from "./mapping.ts";
+import { convertRecordsToXlsx } from "./converter.ts";
 
 export interface CliIo {
   stdout: Pick<NodeJS.WriteStream, "write">;
@@ -52,8 +54,8 @@ Usage:
 Description:
   Inspects JSON / JSONL structure for paths, types, missing and null values,
   nesting, array element types, and bounded representative samples. The convert
-  command contract is available, but XLSX generation is not implemented yet and
-  returns CONVERSION_NOT_IMPLEMENTED for a valid request.
+  command writes typed root records and mapped child arrays to deterministic
+  XLSX sheets while retaining record and parent tracking columns.
 
 Default behavior:
   Input, output, and mapping must be explicit. Existing output is protected
@@ -65,15 +67,15 @@ Inputs:
   inspect can explicitly select json or jsonl with --input-format.
   --mapping accepts an explicit mapping path.
   validate-mapping reads a UTF-8 JSON mapping and reports its schema diagnostics.
-  convert validates paths as arguments but does not read them yet.
+  convert reads the input and mapping, then writes the requested XLSX artifact.
 
 Outputs:
   --help writes this runtime contract to stdout.
   --version writes the product name and package version to stdout.
   A machine-readable operation result is written to stdout with
   --result-format json. Text diagnostics are written to stderr.
-  XLSX will be written only to the explicit --output path when conversion is
-  implemented; binary XLSX is never mixed into normal stdout.
+  XLSX is written only to the explicit --output path; binary XLSX is never mixed
+  into normal stdout.
 
 Generated artifacts:
   npm run build writes development modules under dist/.
@@ -81,8 +83,8 @@ Generated artifacts:
   Generated artifacts are not hand-maintained and are ignored by Git.
 
 Overwrite behavior:
-  --overwrite explicitly permits replacing --output once conversion is
-  implemented. The current convert foundation does not create or replace files.
+  --overwrite explicitly permits replacing --output. Conversion completes to a
+  temporary file before the output path is replaced.
   Build commands replace generated development and bundle files.
 
 Machine-readable output contract:
@@ -270,24 +272,6 @@ function parseValidateMappingOptions(args: string[]): ValidateMappingCommandOpti
   return values as ValidateMappingCommandOptions;
 }
 
-function createNotImplementedResult(options: ConvertCommandOptions): OperationResult {
-  const diagnostic: Diagnostic = {
-    code: "CONVERSION_NOT_IMPLEMENTED",
-    message: "The convert command contract is available, but XLSX generation is not implemented yet.",
-    severity: "error",
-    source: {
-      input: options.input
-    }
-  };
-
-  return {
-    status: "failure",
-    command: "convert",
-    diagnostics: [diagnostic],
-    artifacts: []
-  };
-}
-
 function writeExpectedFailure(result: OperationResult, format: "text" | "json", io: CliIo): number {
   if (format === "json") {
     io.stdout.write(`${JSON.stringify(result)}\n`);
@@ -421,6 +405,65 @@ async function runValidateMapping(options: ValidateMappingCommandOptions, io: Cl
   return writeExpectedFailure(result, options.resultFormat, io);
 }
 
+async function outputExists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function runConvert(options: ConvertCommandOptions, io: CliIo): Promise<number> {
+  let mappingText: string;
+  try {
+    mappingText = await readFile(options.mapping, "utf8");
+  } catch (error) {
+    return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: [{ code: "MAPPING_READ_ERROR", message: error instanceof Error ? error.message : "Unable to read mapping file.", severity: "error", source: { input: options.mapping } }], artifacts: [] }, options.resultFormat, io);
+  }
+  const validation = parseAndValidateMapping(mappingText);
+  if (validation.status === "failure" || !validation.mapping) {
+    return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: validation.diagnostics.map((diagnostic) => ({ ...diagnostic, source: { input: options.mapping, ...diagnostic.source } })), artifacts: [] }, options.resultFormat, io);
+  }
+  let records;
+  try {
+    records = options.input === "-" ? await readRecordsFromStdin() : await readRecordsFromFile(options.input);
+  } catch (error) {
+    const diagnostic: Diagnostic = error instanceof InputParseError
+      ? { code: "INPUT_PARSE_ERROR", message: error.message, severity: "error", source: { input: error.sourceName, line: error.line } }
+      : { code: "INPUT_READ_ERROR", message: error instanceof Error ? error.message : "Unable to read input file.", severity: "error", source: { input: options.input } };
+    return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: [diagnostic], artifacts: [] }, options.resultFormat, io);
+  }
+  if (!options.overwrite && await outputExists(options.output)) {
+    return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: [{ code: "OUTPUT_EXISTS", message: `Output already exists: ${options.output}. Use --overwrite to replace it.`, severity: "error", source: { input: options.output } }], artifacts: [] }, options.resultFormat, io);
+  }
+  const conversion = convertRecordsToXlsx(records, validation.mapping);
+  if (conversion.status === "failure" || !conversion.xlsx) return writeExpectedFailure(conversion, options.resultFormat, io);
+
+  const temporaryPath = join(dirname(options.output), `.${Date.now()}-${process.pid}.miku-json2xlsx.tmp`);
+  try {
+    await writeFile(temporaryPath, conversion.xlsx);
+    await rename(temporaryPath, options.output);
+  } catch (error) {
+    await unlink(temporaryPath).catch(() => undefined);
+    return writeExpectedFailure({ status: "failure", command: "convert", diagnostics: [{ code: "OUTPUT_WRITE_ERROR", message: error instanceof Error ? error.message : "Unable to write XLSX output.", severity: "error", source: { input: options.output } }], artifacts: [] }, options.resultFormat, io);
+  }
+  const result: OperationResult = {
+    status: "success",
+    command: "convert",
+    diagnostics: conversion.diagnostics,
+    artifacts: [{ kind: "xlsx", path: options.output }]
+  };
+  if (options.resultFormat === "json") io.stdout.write(`${JSON.stringify(result)}\n`);
+  else {
+    for (const diagnostic of result.diagnostics) {
+      io.stderr.write(`${diagnostic.severity}: [${diagnostic.code}] ${diagnostic.message}\n`);
+    }
+    io.stdout.write(`Wrote XLSX: ${options.output}\n`);
+  }
+  return 0;
+}
+
 export async function runCli(args: string[], io: CliIo = DEFAULT_IO): Promise<number> {
   if (args.length === 1 && args[0] === "--help") {
     io.stdout.write(HELP_TEXT);
@@ -445,7 +488,7 @@ export async function runCli(args: string[], io: CliIo = DEFAULT_IO): Promise<nu
     if (typeof options === "string") {
       return writeUsageError(options, io);
     }
-    return writeExpectedFailure(createNotImplementedResult(options), options.resultFormat, io);
+    return runConvert(options, io);
   }
 
   if (args[0] === "inspect") {

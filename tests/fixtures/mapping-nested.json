@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "sheets": [
+    {
+      "name": "Records",
+      "kind": "root",
+      "sourcePath": "$",
+      "recordIdColumn": "record_id",
+      "sourceRecordColumn": "source_record",
+      "columns": [
+        { "name": "id", "sourcePath": "$.id", "type": "number" },
+        { "name": "name", "sourcePath": "$.name", "type": "string" },
+        { "name": "profile_age", "sourcePath": "$.profile.age", "type": "number" }
+      ]
+    },
+    {
+      "name": "Tags",
+      "kind": "child",
+      "sourcePath": "$.tags[]",
+      "parentSheet": "Records",
+      "parentIdColumn": "record_id",
+      "childOrderColumn": "tag_order",
+      "sourceRecordColumn": "source_record",
+      "columns": [
+        { "name": "tag", "sourcePath": "$.tags[]", "type": "string" }
+      ]
+    },
+    {
+      "name": "Orders",
+      "kind": "child",
+      "sourcePath": "$.orders[]",
+      "parentSheet": "Records",
+      "parentIdColumn": "record_id",
+      "childOrderColumn": "order_index",
+      "sourceRecordColumn": "source_record",
+      "columns": [
+        { "name": "sku", "sourcePath": "$.orders[].sku", "type": "string" },
+        { "name": "quantity", "sourcePath": "$.orders[].quantity", "type": "number" }
+      ]
+    }
+  ]
+}
