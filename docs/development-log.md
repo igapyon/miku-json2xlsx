@@ -1,5 +1,21 @@
 # Development Log
 
+## 2026-07-25 CLI Responsibility Refactoring
+
+### Scope
+
+- CLIの外部契約を維持した内部責務の分離
+- version 0.3.0
+
+### Adopted decisions
+
+- `cli.ts`はhelp、version、command routing、unexpected error処理に限定する
+- command optionの型と解析を`cli-options.ts`へ分離する
+- command実行を`cli-commands.ts`、textおよびJSON出力を`cli-output.ts`へ分離する
+- Agent向けruntime contractである`HELP_TEXT`を`cli-help.ts`へ分離し、内容は維持する
+- option解析と出力整形をCLI subprocessから独立してunit testする
+- 既存exportを`cli.ts`からre-exportし、内部module分割による利用側の破壊を避ける
+
 ## 2026-07-25 End-to-End Verification and User Contract
 
 ### Scope

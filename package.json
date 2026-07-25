@@ -1,6 +1,6 @@
 {
   "name": "miku-json2xlsx",
-  "version": "0.2.6",
+  "version": "0.3.0",
   "private": true,
   "description": "Local-first deterministic JSON and JSONL to XLSX conversion CLI.",
   "type": "module",
