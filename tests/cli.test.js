@@ -51,6 +51,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
     for (const section of [
       "Usage:",
       "Description:",
+      "Recommended agent workflow:",
       "Default behavior:",
       "Inputs:",
       "Outputs:",
@@ -58,6 +59,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
       "Overwrite behavior:",
       "Machine-readable output contract:",
       "Diagnostics / warnings:",
+      "Scope boundaries:",
       "Exit codes:",
       "Options:",
       "Examples:",
@@ -67,6 +69,8 @@ describe("miku-json2xlsx CLI scaffold", () => {
     }
     expect(result.stdout).toContain("mapped child arrays");
     expect(result.stdout).toContain("--input <path|->");
+    expect(result.stdout).toContain("status=success and exit code 0");
+    expect(result.stdout).toContain("docs/agent-json-contract.md");
   });
 
   it("rejects an empty invocation as invalid usage", () => {
@@ -120,6 +124,147 @@ describe("miku-json2xlsx CLI scaffold", () => {
     expect(sheet).toContain('<c r="D2" s="1"><v>');
     expect(sheet).toContain('state="frozen"');
     expect(sheet).toContain('<autoFilter ref="A1:F3"/>');
+  });
+
+  it("streams large JSONL with bounded progress output and reports row counts", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-stream-"));
+    const output = join(directory, "large.xlsx");
+    const input = Array.from({ length: 5_000 }, (_, index) => JSON.stringify({
+      id: index + 1,
+      name: `record-${index + 1}`,
+      active: index % 2 === 0,
+      createdAt: "2026-07-25T12:00:00.000Z"
+    })).join("\n");
+    const result = runCli([
+      "convert",
+      "--input",
+      "-",
+      "--input-format",
+      "jsonl",
+      "--output",
+      output,
+      "--mapping",
+      "tests/fixtures/mapping-flat.json",
+      "--progress-interval",
+      "2000",
+      "--result-format",
+      "json"
+    ], { input });
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe(
+      "progress: 2000 records processed\nprogress: 4000 records processed\n"
+    );
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "success",
+      inputMode: "streaming-jsonl",
+      recordsProcessed: 5_000,
+      rowsWritten: { Records: 5_000 },
+      diagnostics: []
+    });
+    const sheet = readStoredZipEntries(output).get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(sheet).toContain('<dimension ref="A1:F5001"/>');
+    expect(sheet).toContain('<c r="A5001"><v>5000</v></c>');
+  });
+
+  it("produces the same deterministic workbook for buffered JSON and streamed JSONL", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-stream-"));
+    const bufferedOutput = join(directory, "buffered.xlsx");
+    const streamedOutput = join(directory, "streamed.xlsx");
+    const buffered = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/flat-records.json",
+      "--output",
+      bufferedOutput,
+      "--mapping",
+      "tests/fixtures/mapping-flat.json"
+    ]);
+    const jsonl = JSON.parse(readFileSync("tests/fixtures/flat-records.json", "utf8"))
+      .map(JSON.stringify)
+      .join("\n");
+    const streamed = runCli([
+      "convert",
+      "--input",
+      "-",
+      "--input-format",
+      "jsonl",
+      "--output",
+      streamedOutput,
+      "--mapping",
+      "tests/fixtures/mapping-flat.json"
+    ], { input: jsonl });
+
+    expect(buffered.status).toBe(0);
+    expect(streamed.status).toBe(0);
+    expect(readFileSync(streamedOutput)).toEqual(readFileSync(bufferedOutput));
+  });
+
+  it("warns for an unknown streamed path instead of silently dropping it", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-stream-"));
+    const output = join(directory, "unknown.xlsx");
+    const input = [
+      { id: 1, name: "one", active: true, createdAt: "2026-07-25T12:00:00.000Z" },
+      { id: 2, name: "two", active: false, createdAt: "2026-07-25T12:00:00.000Z", surprise: "new" }
+    ].map(JSON.stringify).join("\n");
+    const result = runCli([
+      "convert",
+      "--input",
+      "-",
+      "--input-format",
+      "jsonl",
+      "--output",
+      output,
+      "--mapping",
+      "tests/fixtures/mapping-flat.json",
+      "--result-format",
+      "json"
+    ], { input });
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "success",
+      diagnostics: [{
+        code: "STREAM_UNKNOWN_PATH",
+        severity: "warning",
+        source: { recordNumber: 2, line: 2, jsonPath: "$.surprise" }
+      }]
+    });
+  });
+
+  it("stops a streamed conversion when a later record violates the mapped type", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-stream-"));
+    const output = join(directory, "type-error.xlsx");
+    const input = [
+      { id: 1, name: "one", active: true, createdAt: "2026-07-25T12:00:00.000Z" },
+      { id: "wrong", name: "two", active: false, createdAt: "2026-07-25T12:00:00.000Z" },
+      { id: 3, name: "three", active: true, createdAt: "2026-07-25T12:00:00.000Z" }
+    ].map(JSON.stringify).join("\n");
+    const result = runCli([
+      "convert",
+      "--input",
+      "-",
+      "--input-format",
+      "jsonl",
+      "--output",
+      output,
+      "--mapping",
+      "tests/fixtures/mapping-flat.json",
+      "--result-format",
+      "json"
+    ], { input });
+
+    expect(result.status).toBe(1);
+    expect(existsSync(output)).toBe(false);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "failure",
+      inputMode: "streaming-jsonl",
+      recordsProcessed: 2,
+      diagnostics: [{
+        code: "CONVERSION_TYPE_MISMATCH",
+        source: { recordNumber: 2, line: 2, jsonPath: "$.id" }
+      }]
+    });
   });
 
   it("flattens nested objects and expands child arrays into linked sheets", () => {

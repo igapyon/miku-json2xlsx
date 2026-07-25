@@ -1,52 +1,114 @@
 # miku-json2xlsx
 
-`miku-json2xlsx` は、JSONまたはJSONLを、人がMicrosoft Excelで閲覧、フィルター、整理、集計できる `.xlsx` ワークブックへ変換するローカル実行CLIを目指すプロジェクトです。
+`miku-json2xlsx` は、JSONまたはJSONLを、人がMicrosoft Excelで閲覧、フィルター、整理、集計できる `.xlsx` ワークブックへ変換するローカル実行CLIです。
 
 入力構造を調査し、明示されたmappingに従って再現可能な変換を行います。AIによる構造判断はCLIへ埋め込まず、別リポジトリのAgent Skillなどの呼び出し側へ分離します。
 
 ## 現在の状態
 
-新規プロジェクトの初期CLI基盤です。現時点で実装されているのは `--help`、`--version`、
+初期スコープの変換機能を実装しています。利用できるのは `--help`、`--version`、
 JSON / JSONLのruntime入力API、入力構造を調べる`inspect`、mapping設定を検証する
 `validate-mapping`、およびmappingに従う型付きXLSX変換です。ネストしたobjectはroot列へ
 フラット化し、子配列は親ID・子順序・入力record番号を持つ別sheetへ展開します。
 型変換、unsafe integer、数式注入対策、Excel上限は構造化diagnosticとして報告します。
+JSONLはmappingを列契約として逐次読み取りし、入力全件や完成XLSXをメモリへ保持せず変換します。
 
-実装予定と完了条件は [GitHub Issues](https://github.com/igapyon/miku-json2xlsx/issues) と [docs/project-goal.md](./docs/project-goal.md) を参照してください。
+完了条件は [GitHub Issues](https://github.com/igapyon/miku-json2xlsx/issues) と [docs/project-goal.md](./docs/project-goal.md) を参照してください。
 
-## 開発環境
+## インストールと基本変換
 
 - Node.js 20以上
 - npm
 
-依存関係をインストールします。
+repositoryを取得したディレクトリで依存関係をインストールします。
 
 ```bash
-npm install
+npm ci
 ```
 
-helpとversionを確認します。
+helpとversionを確認し、入力構造を調査します。
 
 ```bash
 npm run cli -- --help
 npm run cli -- --version
-```
-
-JSON / JSONLのpath、型、欠損、null、配列要素型を調査します。
-
-```bash
 npm run cli -- inspect --input tests/fixtures/inspect-records.json
 npm run cli -- inspect --input tests/fixtures/inspect-records.json --result-format json
-npm run cli -- validate-mapping --mapping tests/fixtures/mapping-valid.json --result-format json
-npm run cli -- convert --input tests/fixtures/flat-records.json --output records.xlsx --mapping tests/fixtures/mapping-flat.json
-npm run cli -- convert --input tests/fixtures/nested-records.json --output nested.xlsx --mapping tests/fixtures/mapping-nested.json
 ```
+
+明示的なmappingを検証してからXLSXへ変換します。
+
+```bash
+npm run cli -- validate-mapping --mapping tests/fixtures/mapping-valid.json --result-format json
+npm run cli -- convert \
+  --input tests/fixtures/e2e-comprehensive.json \
+  --output records.xlsx \
+  --mapping tests/fixtures/mapping-e2e.json \
+  --result-format json
+```
+
+生成されるworkbookは`Records`、`Tags`、`Orders`の3 sheetです。root行には型付きセルと
+入力record追跡列、child行には親ID、子順序、入力record番号が入ります。
+
+JSONLは全件を保持せず逐次変換します。
+
+```bash
+npm run cli -- convert \
+  --input tests/fixtures/e2e-comprehensive.jsonl \
+  --output records-stream.xlsx \
+  --mapping tests/fixtures/mapping-e2e.json \
+  --progress-interval 10000 \
+  --result-format json
+```
+
+## Warningと失敗例
+
+巨大整数、数式として解釈され得る文字列、string列へ来たnumberはwarningになりますが、
+安全なセル表現で保存できるため終了コードは`0`、resultは`status: "success"`です。
+
+```bash
+npm run cli -- convert \
+  --input tests/fixtures/e2e-comprehensive.json \
+  --output warnings.xlsx \
+  --mapping tests/fixtures/mapping-e2e.json \
+  --result-format json
+```
+
+mappingが`number`と定めた列へstringが来ると終了コード`1`、`status: "failure"`、
+`CONVERSION_TYPE_MISMATCH`になります。不完全なXLSXは残しません。
+
+```bash
+npm run cli -- convert \
+  --input tests/fixtures/e2e-type-error.jsonl \
+  --output should-not-exist.xlsx \
+  --mapping tests/fixtures/mapping-e2e.json \
+  --result-format json
+```
+
+終了コードは`0`が成功、`1`が期待される処理失敗、`2`がusageまたはmalformed input、
+`3`が予期しないruntime errorです。Agentは`--result-format json`の
+`diagnostics[].code`で原因を分岐してください。
+
+## 開発と検証
 
 buildとtestを実行します。
 
 ```bash
 npm run typecheck
 npm test
+```
+
+独立した`miku-xlsx2md`で生成XLSXを再読込するsemantic roundtripも実行できます。
+production依存は追加せず、テスト時だけCLI pathを指定します。
+
+```bash
+MIKU_XLSX2MD_CLI=/path/to/miku-xlsx2md-1.3.0.mjs \
+  npm run test:semantic-roundtrip
+```
+
+JSONLストリーミングの再現可能な負荷測定も実行できます。
+
+```bash
+npm run benchmark:jsonl -- 100000
 ```
 
 CLI bundle、import可能なruntime bundle、source archiveを生成して確認します。
@@ -89,6 +151,17 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 - Agent Skill本体は姉妹の別リポジトリで管理します。
 - Web App、Java版、MCPは初期スコープに含めません。
 
+## 初期非目標と既知の制約
+
+- DOCX / PPTX変換、XLSXからJSON / JSONLへの逆変換、任意帳票レイアウトは扱いません。
+- CLI内でAIによるmapping判断を行いません。
+- mapping v1のchild sheetはrootの直接childで、配列markerはpath末尾の1つだけです。
+- JSON配列と単一objectは入力全体を読み込みます。逐次変換はJSONLが対象です。
+- JavaScript safe integerを超えるJSON numberは、parse前の10進表現を保証できません。
+  厳密に保持する値は入力とmappingの両方で`string`にしてください。
+- Excelの1 sheetあたり1,048,576行、16,384列、1 cellあたり32,767文字を超えると停止します。
+- mappingにないJSONLのleaf pathは`STREAM_UNKNOWN_PATH` warningで明示し、出力しません。
+
 ## Repository operation
 
 - `src/ts/` がTypeScript sourceの正本です。
@@ -104,6 +177,8 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 - [inspect result schema](./docs/inspect-schema.md)
 - [mapping schema](./docs/mapping-schema.md)
 - [変換diagnosticとExcel安全対策](./docs/conversion-diagnostics.md)
+- [巨大JSONLストリーミング契約](./docs/streaming-jsonl.md)
+- [Agent向けJSON契約](./docs/agent-json-contract.md)
 - [再現性契約](./docs/reproducibility.md)
 - [miku-soft共有reference](./docs/miku-soft-reference.md)
 - [初期構築記録](./docs/development-log.md)

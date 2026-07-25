@@ -172,29 +172,38 @@ function rootSheet(mapping: Mapping): MappingSheet | undefined {
   return mapping.sheets.find((sheet) => sheet.kind === "root");
 }
 
-export function convertRecordsToXlsx(records: InputRecord[], mapping: Mapping): ConversionResult {
+export interface MappedSheetDefinition {
+  sheet: MappingSheet;
+  headers: string[];
+}
+
+export interface MappedRecordRows {
+  rowsBySheet: Map<string, XlsxCellValue[][]>;
+  diagnostics: Diagnostic[];
+}
+
+export function prepareMappedSheets(mapping: Mapping): {
+  sheets: MappedSheetDefinition[];
+  diagnostics: Diagnostic[];
+} {
   const root = rootSheet(mapping);
   if (!root) {
-    return { status: "failure", command: "convert", diagnostics: [{ code: "CONVERSION_ROOT_SHEET_REQUIRED", message: "A root sheet is required.", severity: "error" }], artifacts: [] };
+    return {
+      sheets: [],
+      diagnostics: [{ code: "CONVERSION_ROOT_SHEET_REQUIRED", message: "A root sheet is required.", severity: "error" }]
+    };
   }
   if (root.sourcePath !== "$") {
-    return { status: "failure", command: "convert", diagnostics: [{ code: "CONVERSION_ROOT_PATH_NOT_IMPLEMENTED", message: "The initial converter supports a root sheet sourcePath of $ only.", severity: "error" }], artifacts: [] };
+    return {
+      sheets: [],
+      diagnostics: [{ code: "CONVERSION_ROOT_PATH_NOT_IMPLEMENTED", message: "The initial converter supports a root sheet sourcePath of $ only.", severity: "error" }]
+    };
   }
-  const headers = [...root.columns.map((column) => column.name), root.recordIdColumn!, root.sourceRecordColumn!];
-  const rows: XlsxCellValue[][] = [headers];
   const diagnostics: Diagnostic[] = [];
-  for (const record of records) {
-    const row: XlsxCellValue[] = [];
-    for (const column of root.columns) {
-      const converted = cellValue(valueAtPath(record.value, column.sourcePath), column, record, root);
-      diagnostics.push(...converted.diagnostics);
-      row.push(converted.value);
-    }
-    row.push(record.recordNumber, record.recordNumber);
-    rows.push(row);
-  }
-
-  const sheets = [{ name: root.name, rows }];
+  const sheets: MappedSheetDefinition[] = [{
+    sheet: root,
+    headers: [...root.columns.map((column) => column.name), root.recordIdColumn!, root.sourceRecordColumn!]
+  }];
   for (const child of mapping.sheets.filter((sheet) => sheet.kind === "child")) {
     if (child.parentSheet !== root.name) {
       diagnostics.push({
@@ -214,48 +223,94 @@ export function convertRecordsToXlsx(records: InputRecord[], mapping: Mapping): 
       });
       continue;
     }
+    sheets.push({
+      sheet: child,
+      headers: [
+        ...child.columns.map((column) => column.name),
+        child.parentIdColumn!,
+        child.childOrderColumn!,
+        child.sourceRecordColumn!
+      ]
+    });
+  }
+  return { sheets, diagnostics };
+}
 
-    const childHeaders = [
-      ...child.columns.map((column) => column.name),
-      child.parentIdColumn!,
-      child.childOrderColumn!,
-      child.sourceRecordColumn!
-    ];
-    const childRows: XlsxCellValue[][] = [childHeaders];
-    const arrayPath = child.sourcePath.slice(0, -2);
-    for (const record of records) {
-      const children = valueAtPath(record.value, arrayPath);
-      if (children === undefined || children === null) continue;
-      if (!Array.isArray(children)) {
-        diagnostics.push({
-          code: "CONVERSION_CHILD_ARRAY_REQUIRED",
-          message: `Expected an array for child sheet ${child.name}.`,
-          severity: "error",
-          source: {
-            recordNumber: record.recordNumber,
-            line: record.inputLine,
-            jsonPath: child.sourcePath
-          }
-        });
-        continue;
-      }
-      for (const [childIndex, childValue] of children.entries()) {
-        const childRow: XlsxCellValue[] = [];
-        for (const column of child.columns) {
-          const converted = cellValue(
-            childValueAtPath(childValue, child.sourcePath, column.sourcePath),
-            column,
-            record,
-            child
-          );
-          diagnostics.push(...converted.diagnostics);
-          childRow.push(converted.value);
-        }
-        childRow.push(record.recordNumber, childIndex + 1, record.recordNumber);
-        childRows.push(childRow);
-      }
+export function convertRecordToMappedRows(
+  record: InputRecord,
+  definitions: MappedSheetDefinition[]
+): MappedRecordRows {
+  const rowsBySheet = new Map<string, XlsxCellValue[][]>();
+  const diagnostics: Diagnostic[] = [];
+  const root = definitions.find(({ sheet }) => sheet.kind === "root")?.sheet;
+  if (!root) return { rowsBySheet, diagnostics };
+
+  const rootRow: XlsxCellValue[] = [];
+  for (const column of root.columns) {
+    const converted = cellValue(valueAtPath(record.value, column.sourcePath), column, record, root);
+    diagnostics.push(...converted.diagnostics);
+    rootRow.push(converted.value);
+  }
+  rootRow.push(record.recordNumber, record.recordNumber);
+  rowsBySheet.set(root.name, [rootRow]);
+
+  for (const { sheet: child } of definitions.filter(({ sheet }) => sheet.kind === "child")) {
+    const childRows: XlsxCellValue[][] = [];
+    const children = valueAtPath(record.value, child.sourcePath.slice(0, -2));
+    if (children === undefined || children === null) {
+      rowsBySheet.set(child.name, childRows);
+      continue;
     }
-    sheets.push({ name: child.name, rows: childRows });
+    if (!Array.isArray(children)) {
+      diagnostics.push({
+        code: "CONVERSION_CHILD_ARRAY_REQUIRED",
+        message: `Expected an array for child sheet ${child.name}.`,
+        severity: "error",
+        source: {
+          recordNumber: record.recordNumber,
+          line: record.inputLine,
+          jsonPath: child.sourcePath
+        }
+      });
+      rowsBySheet.set(child.name, childRows);
+      continue;
+    }
+    for (const [childIndex, childValue] of children.entries()) {
+      const childRow: XlsxCellValue[] = [];
+      for (const column of child.columns) {
+        const converted = cellValue(
+          childValueAtPath(childValue, child.sourcePath, column.sourcePath),
+          column,
+          record,
+          child
+        );
+        diagnostics.push(...converted.diagnostics);
+        childRow.push(converted.value);
+      }
+      childRow.push(record.recordNumber, childIndex + 1, record.recordNumber);
+      childRows.push(childRow);
+    }
+    rowsBySheet.set(child.name, childRows);
+  }
+  return { rowsBySheet, diagnostics };
+}
+
+export function convertRecordsToXlsx(records: InputRecord[], mapping: Mapping): ConversionResult {
+  const prepared = prepareMappedSheets(mapping);
+  const diagnostics = [...prepared.diagnostics];
+  if (diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
+    return { status: "failure", command: "convert", diagnostics, artifacts: [] };
+  }
+  const sheets: Array<{ name: string; rows: XlsxCellValue[][] }> = prepared.sheets.map(
+    ({ sheet, headers }) => ({ name: sheet.name, rows: [headers] })
+  );
+  const sheetByName = new Map(sheets.map((sheet) => [sheet.name, sheet]));
+  for (const record of records) {
+    const converted = convertRecordToMappedRows(record, prepared.sheets);
+    diagnostics.push(...converted.diagnostics);
+    for (const [sheetName, rows] of converted.rowsBySheet) {
+      sheetByName.get(sheetName)!.rows.push(...rows);
+    }
   }
   for (const sheet of sheets) {
     const columnCount = Math.max(0, ...sheet.rows.map((row) => row.length));

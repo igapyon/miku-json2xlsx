@@ -1,0 +1,43 @@
+[
+  {
+    "id": 9007199254740992,
+    "name": "=SUM(A1:A2)",
+    "active": true,
+    "createdAt": "2026-07-25T12:00:00.000Z",
+    "profile": {
+      "age": 30
+    },
+    "note": null,
+    "tags": [
+      "alpha",
+      "beta"
+    ],
+    "orders": [
+      {
+        "orderId": "A-1",
+        "amount": 12.5
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "name": 42,
+    "active": false,
+    "createdAt": "2026-07-26T01:02:03.000Z",
+    "profile": {},
+    "note": "present",
+    "tags": [
+      "gamma"
+    ],
+    "orders": [
+      {
+        "orderId": "B-1",
+        "amount": 7
+      },
+      {
+        "orderId": "B-2",
+        "amount": 8.25
+      }
+    ]
+  }
+]

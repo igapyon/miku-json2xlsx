@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "sheets": [
+    {
+      "name": "Records",
+      "kind": "root",
+      "sourcePath": "$",
+      "recordIdColumn": "record_id",
+      "sourceRecordColumn": "source_record",
+      "columns": [
+        { "name": "id", "sourcePath": "$.id", "type": "number" },
+        { "name": "name", "sourcePath": "$.name", "type": "string" },
+        { "name": "active", "sourcePath": "$.active", "type": "boolean" },
+        { "name": "created_at", "sourcePath": "$.createdAt", "type": "datetime" },
+        { "name": "profile_age", "sourcePath": "$.profile.age", "type": "number" },
+        { "name": "note", "sourcePath": "$.note", "type": "string" }
+      ]
+    },
+    {
+      "name": "Tags",
+      "kind": "child",
+      "sourcePath": "$.tags[]",
+      "parentSheet": "Records",
+      "parentIdColumn": "record_id",
+      "childOrderColumn": "tag_order",
+      "sourceRecordColumn": "source_record",
+      "columns": [
+        { "name": "tag", "sourcePath": "$.tags[]", "type": "string" }
+      ]
+    },
+    {
+      "name": "Orders",
+      "kind": "child",
+      "sourcePath": "$.orders[]",
+      "parentSheet": "Records",
+      "parentIdColumn": "record_id",
+      "childOrderColumn": "order_order",
+      "sourceRecordColumn": "source_record",
+      "columns": [
+        { "name": "order_id", "sourcePath": "$.orders[].orderId", "type": "string" },
+        { "name": "amount", "sourcePath": "$.orders[].amount", "type": "number" }
+      ]
+    }
+  ]
+}

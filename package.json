@@ -1,6 +1,6 @@
 {
   "name": "miku-json2xlsx",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "private": true,
   "description": "Local-first deterministic JSON and JSONL to XLSX conversion CLI.",
   "type": "module",
@@ -13,6 +13,8 @@
     "pretest": "npm run build",
     "test": "vitest run",
     "test:unit": "vitest run",
+    "pretest:semantic-roundtrip": "npm run build --silent",
+    "test:semantic-roundtrip": "node scripts/semantic-roundtrip-xlsx2md.mjs",
     "precli": "npm run build --silent",
     "cli": "node scripts/miku-json2xlsx-cli.mjs",
     "smoke:version": "npm run build --silent && node scripts/miku-json2xlsx-cli.mjs --version",
@@ -20,7 +22,9 @@
     "build:bundle": "node scripts/build-cli-bundle.mjs",
     "build:all": "npm run build:bundle",
     "smoke:bundle": "node scripts/smoke-cli-bundle.mjs",
-    "smoke:runtime": "node scripts/smoke-runtime-bundle.mjs"
+    "smoke:runtime": "node scripts/smoke-runtime-bundle.mjs",
+    "prebenchmark:jsonl": "npm run build --silent",
+    "benchmark:jsonl": "node scripts/benchmark-jsonl-stream.mjs"
   },
   "engines": {
     "node": ">=20"

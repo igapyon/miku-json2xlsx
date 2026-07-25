@@ -20,10 +20,20 @@ export type {
 } from "./inspector.ts";
 export { InputParseError, readRecords } from "./record-reader.ts";
 export type { InputFormat, InputRecord, ReadRecordsOptions } from "./record-reader.ts";
-export { readRecordsFromFile, readRecordsFromStdin } from "./node-input.ts";
+export {
+  readJsonlRecordsFromFile,
+  readJsonlRecordsFromStream,
+  readRecordsFromFile,
+  readRecordsFromStdin
+} from "./node-input.ts";
 export { MAPPING_SCHEMA_VERSION, parseAndValidateMapping, validateMapping } from "./mapping.ts";
 export { convertRecordsToXlsx } from "./converter.ts";
 export type { ConversionResult } from "./converter.ts";
+export { convertJsonlStreamToXlsxFile } from "./streaming-converter.ts";
+export type {
+  StreamingConversionOptions,
+  StreamingConversionResult
+} from "./streaming-converter.ts";
 export type {
   Mapping,
   MappingColumn,

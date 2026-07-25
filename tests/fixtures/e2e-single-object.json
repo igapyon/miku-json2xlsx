@@ -1,0 +1,12 @@
+{
+  "id": 3,
+  "name": "single",
+  "active": true,
+  "createdAt": "2026-07-27T00:00:00.000Z",
+  "profile": {
+    "age": 25
+  },
+  "note": "one object",
+  "tags": [],
+  "orders": []
+}
