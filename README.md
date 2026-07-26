@@ -192,6 +192,7 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 - [mapping schema](./docs/mapping-schema.md)
 - [変換diagnosticとExcel安全対策](./docs/conversion-diagnostics.md)
 - [巨大JSONLストリーミング契約](./docs/streaming-jsonl.md)
+- [Streaming ZIP移管可能性とcore互換契約](./docs/streaming-zip-portability.md)
 - [semantic roundtrip検証手順](./docs/semantic-roundtrip.md)
 - [Workbook READMEカバー仕様](./docs/workbook-cover.md)
 - [ベータ版と互換性方針](./docs/beta-status.md)

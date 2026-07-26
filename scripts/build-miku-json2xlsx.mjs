@@ -31,7 +31,16 @@ await Promise.all([
     target: "node20",
     outfile: "dist/cli.js",
     sourcemap: false
+  }),
+  build({
+    entryPoints: ["src/ts/stored-zip.ts"],
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    target: "node20",
+    outfile: "dist/stored-zip.js",
+    sourcemap: false
   })
 ]);
 
-console.log("[build] generated dist/core.js, dist/runtime.js, and dist/cli.js");
+console.log("[build] generated dist/core.js, dist/runtime.js, dist/cli.js, and dist/stored-zip.js");
