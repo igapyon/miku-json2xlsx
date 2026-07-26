@@ -23,6 +23,8 @@ npm run cli -- convert \
 `convert` は入力とmappingを読み、root recordのネストしたobjectを列へフラット化し、
 子配列を親ID付きの別sheetへ展開する。既存出力は`--overwrite`なしでは保護し、
 一時ファイルへの生成が成功してから出力先へ反映する。
+生成XLSXのsheet順は、英語の`README`カバー、root、mapping順のchildである。
+カバーの詳細は[workbook-cover.md](./workbook-cover.md)を参照する。
 
 ## Convert command
 
@@ -159,6 +161,9 @@ runtime bundleと変換CLIはJSON配列、単一JSONオブジェクト、JSONL�
 - `inspectRecords(records, options)`: path、型、欠損、sampleを決定的に集計する
 
 `InputRecord` は連番の `recordNumber`、元入力の `inputLine`、JSON値の `value` を持つ。
+`convertRecordsToXlsx`の`options.workbookMetadata`とstreaming変換の同optionには、
+`sourceFileName`、`sourceFormat`、`mappingFileName`を指定できる。省略時は決定的な
+runtime defaultを使用し、絶対pathや実行時刻は生成しない。
 `options.format` による明示指定を最優先し、拡張子 `.json` / `.jsonl` があればそれに従う。
 拡張子のない入力（stdinを含む）は、有効なJSON配列または単一JSONオブジェクトをJSONとして、
 それ以外をJSONLとして判定できる。

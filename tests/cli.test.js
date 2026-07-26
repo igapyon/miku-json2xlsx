@@ -61,16 +61,20 @@ describe("miku-json2xlsx CLI scaffold", () => {
       "Diagnostics / warnings:",
       "Scope boundaries:",
       "Exit codes:",
-      "Options:",
+      "Minimal mapping v1:",
+      "Convert options:",
+      "Inspect options:",
+      "Validate-mapping options:",
       "Examples:",
       "References:"
     ]) {
       expect(result.stdout).toContain(section);
     }
-    expect(result.stdout).toContain("mapped child arrays");
+    expect(result.stdout).toContain("self-describing README cover");
     expect(result.stdout).toContain("--input <path|->");
     expect(result.stdout).toContain("status=success and exit code 0");
-    expect(result.stdout).toContain("docs/agent-json-contract.md");
+    expect(result.stdout).toContain("https://github.com/igapyon/miku-json2xlsx/blob/devel/docs/agent-json-contract.md");
+    expect(result.stdout).toContain('"schemaVersion": 1');
   });
 
   it("rejects an empty invocation as invalid usage", () => {
@@ -115,8 +119,15 @@ describe("miku-json2xlsx CLI scaffold", () => {
     expect([...entries.keys()]).toEqual([...entries.keys()].sort());
     expect(entries.has("[Content_Types].xml")).toBe(true);
     const workbook = entries.get("xl/workbook.xml").toString("utf8");
-    expect(workbook).toContain('<sheet name="Records" sheetId="1" r:id="rId1"/>');
-    const sheet = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(workbook).toContain('<sheet name="README" sheetId="1" r:id="rId1"/>');
+    expect(workbook).toContain('<sheet name="Records" sheetId="2" r:id="rId2"/>');
+    const cover = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(cover).toContain(">Workbook Metadata</t>");
+    expect(cover).toContain(">flat-records.json</t>");
+    expect(cover).toContain(">mapping-flat.json</t>");
+    expect(cover).toContain(`>${packageJson.version}</t>`);
+    expect(cover).not.toContain(process.cwd());
+    const sheet = entries.get("xl/worksheets/sheet2.xml").toString("utf8");
     expect(sheet).toContain('<c r="A1" t="inlineStr" s="2">');
     expect(sheet).toContain('<c r="A2"><v>1</v></c>');
     expect(sheet).toContain('<c r="B2" t="inlineStr">');
@@ -162,12 +173,16 @@ describe("miku-json2xlsx CLI scaffold", () => {
       rowsWritten: { Records: 5_000 },
       diagnostics: []
     });
-    const sheet = readStoredZipEntries(output).get("xl/worksheets/sheet1.xml").toString("utf8");
+    const entries = readStoredZipEntries(output);
+    const cover = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(cover).toContain(">stdin</t>");
+    expect(cover).toContain(">JSONL</t>");
+    const sheet = entries.get("xl/worksheets/sheet2.xml").toString("utf8");
     expect(sheet).toContain('<dimension ref="A1:F5001"/>');
     expect(sheet).toContain('<c r="A5001"><v>5000</v></c>');
   });
 
-  it("produces the same deterministic workbook for buffered JSON and streamed JSONL", () => {
+  it("produces equivalent data sheets for buffered JSON and streamed JSONL", () => {
     const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-stream-"));
     const bufferedOutput = join(directory, "buffered.xlsx");
     const streamedOutput = join(directory, "streamed.xlsx");
@@ -197,7 +212,13 @@ describe("miku-json2xlsx CLI scaffold", () => {
 
     expect(buffered.status).toBe(0);
     expect(streamed.status).toBe(0);
-    expect(readFileSync(streamedOutput)).toEqual(readFileSync(bufferedOutput));
+    const bufferedEntries = readStoredZipEntries(bufferedOutput);
+    const streamedEntries = readStoredZipEntries(streamedOutput);
+    expect(streamedEntries.get("xl/worksheets/sheet2.xml")).toEqual(
+      bufferedEntries.get("xl/worksheets/sheet2.xml")
+    );
+    expect(streamedEntries.get("xl/worksheets/sheet1.xml").toString("utf8")).toContain(">JSONL</t>");
+    expect(bufferedEntries.get("xl/worksheets/sheet1.xml").toString("utf8")).toContain(">JSON</t>");
   });
 
   it("warns for an unknown streamed path instead of silently dropping it", () => {
@@ -285,22 +306,26 @@ describe("miku-json2xlsx CLI scaffold", () => {
     expect(result.status).toBe(0);
     const entries = readStoredZipEntries(output);
     const workbook = entries.get("xl/workbook.xml").toString("utf8");
-    expect(workbook).toContain('<sheet name="Records" sheetId="1" r:id="rId1"/>');
-    expect(workbook).toContain('<sheet name="Tags" sheetId="2" r:id="rId2"/>');
-    expect(workbook).toContain('<sheet name="Orders" sheetId="3" r:id="rId3"/>');
+    expect(workbook).toContain('<sheet name="README" sheetId="1" r:id="rId1"/>');
+    expect(workbook).toContain('<sheet name="Records" sheetId="2" r:id="rId2"/>');
+    expect(workbook).toContain('<sheet name="Tags" sheetId="3" r:id="rId3"/>');
+    expect(workbook).toContain('<sheet name="Orders" sheetId="4" r:id="rId4"/>');
 
-    const root = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
+    const cover = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(cover).toContain(">parent-key</t>");
+    expect(cover).toContain(">array-order</t>");
+    const root = entries.get("xl/worksheets/sheet2.xml").toString("utf8");
     expect(root).toContain('<c r="C2"><v>30</v></c>');
     expect(root).toContain('<c r="C3"><v>41</v></c>');
 
-    const tags = entries.get("xl/worksheets/sheet2.xml").toString("utf8");
+    const tags = entries.get("xl/worksheets/sheet3.xml").toString("utf8");
     expect(tags).toContain('<dimension ref="A1:D4"/>');
     expect(tags).toContain('<c r="A2" t="inlineStr"><is><t xml:space="preserve">alpha</t>');
     expect(tags).toContain('<c r="B2"><v>1</v></c>');
     expect(tags).toContain('<c r="C3"><v>2</v></c>');
     expect(tags).toContain('<c r="B4"><v>2</v></c>');
 
-    const orders = entries.get("xl/worksheets/sheet3.xml").toString("utf8");
+    const orders = entries.get("xl/worksheets/sheet4.xml").toString("utf8");
     expect(orders).toContain('<dimension ref="A1:E3"/>');
     expect(orders).toContain('<c r="A2" t="inlineStr"><is><t xml:space="preserve">A-1</t>');
     expect(orders).toContain('<c r="B2"><v>2</v></c>');
@@ -375,7 +400,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
       sheet: "Records",
       column: "id"
     });
-    const sheet = readStoredZipEntries(output).get("xl/worksheets/sheet1.xml").toString("utf8");
+    const sheet = readStoredZipEntries(output).get("xl/worksheets/sheet2.xml").toString("utf8");
     expect(sheet).toContain('<c r="A2" t="inlineStr">');
     expect(sheet).toContain('>9007199254740992</t>');
     expect(sheet).toContain('<c r="B2" t="inlineStr">');

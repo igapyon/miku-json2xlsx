@@ -36,6 +36,12 @@ XLSXはZIP containerとXML partsから構成されるため、内容に関係し
 構成を参照している。ZIP entryはpath順に固定し、timestampは1980-01-01 00:00:00へ固定する。
 core propertiesへ実行時刻を含めない。同じfixtureとmappingによるbyte hash一致を検証する。
 
+左端の`README`カバーには入力basename、入力形式、mapping basename、generator versionを含める。
+絶対path、親directory、username、生成日時は含めない。したがって、異なる入力basenameまたは
+`JSON` / `JSONL`形式は異なるmetadataを持つ。同一version、入力、mapping、明示metadata、
+optionの組ではbyte一致を検証する。形式が異なるJSON配列とJSONLの比較では、README metadataの
+差を認めたうえでrootおよびchild sheetのsemantic一致を検証する。
+
 ## Failure atomicity
 
 既存出力はdefaultで保護し、`--overwrite` 指定時だけ置換する。
@@ -47,11 +53,13 @@ core propertiesへ実行時刻を含めない。同じfixtureとmappingによる
 
 - Open XML workbookを再読込したsheet、列、行、セル型、親子関係が一致する
 - diagnosticが安定している
-- JSON配列経路とJSONLストリーミング経路のartifactがbyte単位で一致する
+- JSON配列経路とJSONLストリーミング経路のrootおよびchild sheet semanticsが一致する
+- 同一入力、mapping、metadata、optionによるartifactがbyte単位で一致する
 - 対象外とした可変metadataが文書化された範囲を超えていない
 
 通常のunit testは、このproductが生成する限定されたstored-ZIP/OOXMLを小さなtest helperで
 再読込する。加えて`npm run test:semantic-roundtrip`は、独立した`miku-xlsx2md`の
 DOM parser経路で生成XLSXをMarkdownへ戻し、sheet順、table範囲、代表値を検証する。
 この追加検証は`MIKU_XLSX2MD_CLI`、または`workplace/miku-xlsx2md`のupstream CLIを使い、
-production dependencyへXML parserを追加しない。
+production dependencyへXML parserを追加しない。Codex Agent SkillからCLI artifactを
+解決する場合を含む再現手順は[semantic-roundtrip.md](./semantic-roundtrip.md)を参照する。

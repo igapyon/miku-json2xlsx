@@ -15,8 +15,13 @@ import {
   xlsxPackageEntries,
   xlsxRowXml,
   xlsxWorksheetEnd,
-  xlsxWorksheetStart
+  xlsxWorksheetStart,
+  type XlsxSheet
 } from "./xlsx-writer.ts";
+import {
+  createWorkbookCoverSheet,
+  type WorkbookMetadata
+} from "./workbook-cover.ts";
 
 const EXCEL_MAX_ROWS = 1_048_576;
 const MAX_DIAGNOSTICS = 1_000;
@@ -31,6 +36,16 @@ export interface StreamingConversionResult extends OperationResult {
 export interface StreamingConversionOptions {
   progressInterval?: number;
   onProgress?: (recordsProcessed: number) => void;
+  workbookMetadata?: WorkbookMetadata;
+}
+
+function worksheetXml(sheet: XlsxSheet): string {
+  const columnCount = Math.max(1, ...sheet.rows.map((row) => row.length));
+  const rowCount = Math.max(sheet.rows.length, 1);
+  const headerRows = new Set(sheet.headerRows ?? [0]);
+  return `${xlsxWorksheetStart(columnCount, rowCount)}${
+    sheet.rows.map((row, index) => xlsxRowXml(row, index, headerRows.has(index))).join("")
+  }${xlsxWorksheetEnd(columnCount, rowCount)}`;
 }
 
 interface SheetSpool {
@@ -223,10 +238,15 @@ export async function convertJsonlStreamToXlsxFile(
 
     for (const spool of spools) await finalizeWorksheet(spool);
     handlesClosed = true;
+    const cover = createWorkbookCoverSheet(mapping, options.workbookMetadata);
     await writeOfficeZipFile(outputPath, [
-      ...xlsxPackageEntries(prepared.sheets.map(({ sheet }) => sheet.name)),
+      ...xlsxPackageEntries([cover.name, ...prepared.sheets.map(({ sheet }) => sheet.name)]),
+      {
+        path: "xl/worksheets/sheet1.xml",
+        data: worksheetXml(cover)
+      },
       ...spools.map((spool, index) => ({
-        path: `xl/worksheets/sheet${index + 1}.xml`,
+        path: `xl/worksheets/sheet${index + 2}.xml`,
         filePath: spool.worksheetPath
       }))
     ]);

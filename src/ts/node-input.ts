@@ -3,26 +3,53 @@ import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 
-import { InputParseError, readRecords } from "./record-reader.ts";
-import type { InputRecord, ReadRecordsOptions } from "./record-reader.ts";
+import { detectInputFormat, InputParseError, readRecords } from "./record-reader.ts";
+import type { InputFormat, InputRecord, ReadRecordsOptions } from "./record-reader.ts";
+
+export interface ReadRecordsWithFormatResult {
+  records: InputRecord[];
+  format: InputFormat;
+}
+
+export async function readRecordsFromFileWithFormat(
+  path: string,
+  options: Omit<ReadRecordsOptions, "sourceName"> = {}
+): Promise<ReadRecordsWithFormatResult> {
+  const text = await readFile(path, "utf8");
+  const readOptions = { ...options, sourceName: path };
+  return {
+    records: readRecords(text, readOptions),
+    format: detectInputFormat(text, readOptions)
+  };
+}
 
 export async function readRecordsFromFile(
   path: string,
   options: Omit<ReadRecordsOptions, "sourceName"> = {}
 ): Promise<InputRecord[]> {
-  const text = await readFile(path, "utf8");
-  return readRecords(text, { ...options, sourceName: path });
+  return (await readRecordsFromFileWithFormat(path, options)).records;
+}
+
+export async function readRecordsFromStdinWithFormat(
+  input: AsyncIterable<string | Buffer> = process.stdin,
+  options: Omit<ReadRecordsOptions, "sourceName"> = {}
+): Promise<ReadRecordsWithFormatResult> {
+  let text = "";
+  for await (const chunk of input) {
+    text += chunk.toString();
+  }
+  const readOptions = { ...options, sourceName: "stdin" };
+  return {
+    records: readRecords(text, readOptions),
+    format: detectInputFormat(text, readOptions)
+  };
 }
 
 export async function readRecordsFromStdin(
   input: AsyncIterable<string | Buffer> = process.stdin,
   options: Omit<ReadRecordsOptions, "sourceName"> = {}
 ): Promise<InputRecord[]> {
-  let text = "";
-  for await (const chunk of input) {
-    text += chunk.toString();
-  }
-  return readRecords(text, { ...options, sourceName: "stdin" });
+  return (await readRecordsFromStdinWithFormat(input, options)).records;
 }
 
 export async function* readJsonlRecordsFromStream(

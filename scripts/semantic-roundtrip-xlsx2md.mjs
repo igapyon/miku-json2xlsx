@@ -61,6 +61,10 @@ if (!xlsx2mdCli) {
 
     const markdown = normalizeMarkdown(await readFile(markdownPath, "utf8"));
     const expectedTokens = [
+      "## Sheet: README",
+      "Workbook Metadata",
+      "Column Catalog",
+      "e2e-comprehensive.json",
       "## Sheet: Records",
       "### Table: 001 (A1-H3)",
       "9007199254740992",
@@ -81,7 +85,7 @@ if (!xlsx2mdCli) {
       throw new Error(`miku-xlsx2md result is missing semantic token(s): ${missing.join(", ")}`);
     }
     const sheetNames = [...markdown.matchAll(/^## Sheet:\s*(.+)$/gm)].map((match) => match[1].trim());
-    if (JSON.stringify(sheetNames) !== JSON.stringify(["Records", "Tags", "Orders"])) {
+    if (JSON.stringify(sheetNames) !== JSON.stringify(["README", "Records", "Tags", "Orders"])) {
       throw new Error(`Unexpected sheet order: ${JSON.stringify(sheetNames)}`);
     }
     process.stdout.write(

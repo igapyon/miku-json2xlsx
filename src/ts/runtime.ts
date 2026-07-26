@@ -28,7 +28,7 @@ export {
 } from "./node-input.ts";
 export { MAPPING_SCHEMA_VERSION, parseAndValidateMapping, validateMapping } from "./mapping.ts";
 export { convertRecordsToXlsx } from "./converter.ts";
-export type { ConversionResult } from "./converter.ts";
+export type { ConversionOptions, ConversionResult } from "./converter.ts";
 export { convertJsonlStreamToXlsxFile } from "./streaming-converter.ts";
 export type {
   StreamingConversionOptions,
@@ -42,6 +42,11 @@ export type {
   MappingSheetKind,
   MappingValidationResult
 } from "./mapping.ts";
+export {
+  WORKBOOK_COVER_SCHEMA_VERSION,
+  WORKBOOK_COVER_SHEET_NAME
+} from "./workbook-cover.ts";
+export type { WorkbookMetadata } from "./workbook-cover.ts";
 
 export const productName = PRODUCT_NAME;
 export const productVersion = packageJson.version;

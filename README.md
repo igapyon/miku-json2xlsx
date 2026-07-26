@@ -1,17 +1,21 @@
 # miku-json2xlsx
 
-`miku-json2xlsx` は、JSONまたはJSONLを、人がMicrosoft Excelで閲覧、フィルター、整理、集計できる `.xlsx` ワークブックへ変換するローカル実行CLIです。
+`miku-json2xlsx` は、JSONまたはJSONLを、人がMicrosoft Excelで閲覧、フィルター、整理、集計できる `.xlsx` ワークブックへ変換するベータ版のローカル実行CLIです。
 
 入力構造を調査し、明示されたmappingに従って再現可能な変換を行います。AIによる構造判断はCLIへ埋め込まず、別リポジトリのAgent Skillなどの呼び出し側へ分離します。
 
 ## 現在の状態
 
-初期スコープの変換機能を実装しています。利用できるのは `--help`、`--version`、
+ベータ版として初期スコープの変換機能を実装しています。利用できるのは `--help`、`--version`、
 JSON / JSONLのruntime入力API、入力構造を調べる`inspect`、mapping設定を検証する
 `validate-mapping`、およびmappingに従う型付きXLSX変換です。ネストしたobjectはroot列へ
 フラット化し、子配列は親ID・子順序・入力record番号を持つ別sheetへ展開します。
 型変換、unsafe integer、数式注入対策、Excel上限は構造化diagnosticとして報告します。
 JSONLはmappingを列契約として逐次読み取りし、入力全件や完成XLSXをメモリへ保持せず変換します。
+
+0.x期間中はmapping、CLI/runtime API、diagnostic、workbook構造が変更される可能性があります。
+元データとmappingを保持し、生成XLSXを確認して利用してください。詳細と安定版への移行条件は
+[Beta Status and Compatibility](./docs/beta-status.md)を参照してください。
 
 完了条件は [GitHub Issues](https://github.com/igapyon/miku-json2xlsx/issues) と [docs/project-goal.md](./docs/project-goal.md) を参照してください。
 
@@ -46,7 +50,8 @@ npm run cli -- convert \
   --result-format json
 ```
 
-生成されるworkbookは`Records`、`Tags`、`Orders`の3 sheetです。root行には型付きセルと
+生成されるworkbookは`README`、`Records`、`Tags`、`Orders`の4 sheetです。左端の英語
+`README`はsheet、column、親子関係、JSON path、型を説明するデータ辞書です。root行には型付きセルと
 入力record追跡列、child行には親ID、子順序、入力record番号が入ります。
 
 JSONLは全件を保持せず逐次変換します。
@@ -105,6 +110,11 @@ MIKU_XLSX2MD_CLI=/path/to/miku-xlsx2md-1.3.0.mjs \
   npm run test:semantic-roundtrip
 ```
 
+Codex Agentは、配備済み`igapyon-miku-ms-office` skillのruntime policyから
+`miku-xlsx2md` CLI artifactを解決し、そのpathを環境変数へ渡せます。絶対pathを
+repositoryへ固定しない再現手順は[Semantic Roundtrip Verification](./docs/semantic-roundtrip.md)
+を参照してください。
+
 JSONLストリーミングの再現可能な負荷測定も実行できます。
 
 ```bash
@@ -140,6 +150,9 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 へ指定します。tagのversionは `package.json` と一致するか、同versionに
 `.1` などのdot suffixを付けた値である必要があります。
 
+安定版へ移行するまで、GitHub Releaseはtitleまたは本文で`Beta`と明示し、pre-releaseとして
+人がGitHub UIから公開します。
+
 ## 設計境界
 
 - product coreとCLIはこのリポジトリで管理します。
@@ -161,6 +174,7 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
   厳密に保持する値は入力とmappingの両方で`string`にしてください。
 - Excelの1 sheetあたり1,048,576行、16,384列、1 cellあたり32,767文字を超えると停止します。
 - mappingにないJSONLのleaf pathは`STREAM_UNKNOWN_PATH` warningで明示し、出力しません。
+- `README`は生成カバーsheetの予約名であり、mappingのsheet名には使用できません。
 
 ## Repository operation
 
@@ -178,6 +192,9 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 - [mapping schema](./docs/mapping-schema.md)
 - [変換diagnosticとExcel安全対策](./docs/conversion-diagnostics.md)
 - [巨大JSONLストリーミング契約](./docs/streaming-jsonl.md)
+- [semantic roundtrip検証手順](./docs/semantic-roundtrip.md)
+- [Workbook READMEカバー仕様](./docs/workbook-cover.md)
+- [ベータ版と互換性方針](./docs/beta-status.md)
 - [Agent向けJSON契約](./docs/agent-json-contract.md)
 - [再現性契約](./docs/reproducibility.md)
 - [miku-soft共有reference](./docs/miku-soft-reference.md)

@@ -47,8 +47,18 @@ describe("end-to-end JSON to XLSX contract", () => {
     ]);
 
     const workbook = readXlsxSemantics(output);
-    expect(workbook.sheets.map(({ name }) => name)).toEqual(["Records", "Tags", "Orders"]);
-    const [records, tags, orders] = workbook.sheets;
+    expect(workbook.sheets.map(({ name }) => name)).toEqual(["README", "Records", "Tags", "Orders"]);
+    const [readme, records, tags, orders] = workbook.sheets;
+    expect(readme.rows.flatMap(rowValues)).toEqual(expect.arrayContaining([
+      "Workbook Metadata",
+      "e2e-comprehensive.json",
+      "JSON",
+      "Sheet Catalog",
+      "Column Catalog",
+      "Data Conventions",
+      "parent-key",
+      "array-order"
+    ]));
     expect(rowValues(records.rows[0])).toEqual([
       "id",
       "name",
@@ -102,10 +112,13 @@ describe("end-to-end JSON to XLSX contract", () => {
       ["B-1", 7, 2, 1, 2],
       ["B-2", 8.25, 2, 2, 2]
     ]);
-    expect(readStoredZipEntries(output).get("xl/worksheets/sheet1.xml")).not.toContain("<f>");
+    const entries = readStoredZipEntries(output);
+    expect(entries.get("xl/worksheets/sheet1.xml")).not.toContain("<f>");
+    expect(entries.get("xl/worksheets/sheet2.xml")).not.toContain("<f>");
+    expect([...entries.keys()].some((path) => path.includes("externalLink"))).toBe(false);
   });
 
-  it("keeps streamed JSONL semantically and byte-for-byte equal to JSON array conversion", () => {
+  it("keeps streamed JSONL data sheets semantically equal to JSON array conversion", () => {
     const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-e2e-"));
     const jsonOutput = join(directory, "records-json.xlsx");
     const jsonlOutput = join(directory, "records-jsonl.xlsx");
@@ -119,8 +132,21 @@ describe("end-to-end JSON to XLSX contract", () => {
       recordsProcessed: 2,
       rowsWritten: { Records: 2, Tags: 3, Orders: 3 }
     });
-    expect(readXlsxSemantics(jsonlOutput)).toEqual(readXlsxSemantics(jsonOutput));
-    expect(readFileSync(jsonlOutput)).toEqual(readFileSync(jsonOutput));
+    const jsonWorkbook = readXlsxSemantics(jsonOutput);
+    const jsonlWorkbook = readXlsxSemantics(jsonlOutput);
+    expect(jsonlWorkbook.sheets.slice(1)).toEqual(jsonWorkbook.sheets.slice(1));
+    expect(jsonlWorkbook.sheets[0].rows.flatMap(rowValues)).toContain("JSONL");
+    expect(jsonWorkbook.sheets[0].rows.flatMap(rowValues)).toContain("JSON");
+  });
+
+  it("keeps the complete workbook byte-identical for the same source and metadata", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-e2e-"));
+    const firstOutput = join(directory, "first.xlsx");
+    const secondOutput = join(directory, "second.xlsx");
+
+    expect(convert("tests/fixtures/e2e-comprehensive.json", firstOutput).status).toBe(0);
+    expect(convert("tests/fixtures/e2e-comprehensive.json", secondOutput).status).toBe(0);
+    expect(readFileSync(secondOutput)).toEqual(readFileSync(firstOutput));
   });
 
   it("converts a single JSON object into one root row and empty child sheets", () => {
@@ -130,8 +156,8 @@ describe("end-to-end JSON to XLSX contract", () => {
 
     expect(result.status).toBe(0);
     const workbook = readXlsxSemantics(output);
-    expect(workbook.sheets.map(({ rows }) => rows.length)).toEqual([2, 1, 1]);
-    expect(rowValues(workbook.sheets[0].rows[1])).toEqual([
+    expect(workbook.sheets.map(({ rows }) => rows.length)).toEqual([52, 2, 1, 1]);
+    expect(rowValues(workbook.sheets[1].rows[1])).toEqual([
       3,
       "single",
       true,

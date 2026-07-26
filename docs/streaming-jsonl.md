@@ -19,6 +19,8 @@ miku-json2xlsx convert \
 
 - JSONL全体や`InputRecord[]`を作らず、1 recordずつparse・変換する。
 - worksheet XMLは一時ファイルへ行単位で書く。
+- `README`カバーはmappingと決定的なmetadataからメモリ上で生成し、左端sheetとして追加する。
+  rootとchildのworksheet本体は引き続きfile-backedで処理する。
 - ZIP/XLSXは一時worksheetを64 KiB単位で読み、完成package全体をメモリへ載せない。
 - diagnosticは最大1000件、未知pathの追跡は最大1000種類に制限し、超過をwarningで示す。
 - 1 JSONL行と、その行に含まれる1 record・子配列は処理中メモリに存在する。巨大な単一行や

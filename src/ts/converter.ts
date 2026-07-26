@@ -2,9 +2,17 @@ import type { Diagnostic, OperationResult } from "./diagnostics.ts";
 import type { Mapping, MappingColumn, MappingSheet } from "./mapping.ts";
 import type { InputRecord } from "./record-reader.ts";
 import { writeXlsx, type XlsxCellValue } from "./xlsx-writer.ts";
+import {
+  createWorkbookCoverSheet,
+  type WorkbookMetadata
+} from "./workbook-cover.ts";
 
 export interface ConversionResult extends OperationResult {
   xlsx?: Uint8Array;
+}
+
+export interface ConversionOptions {
+  workbookMetadata?: WorkbookMetadata;
 }
 
 const EXCEL_MAX_ROWS = 1_048_576;
@@ -295,7 +303,11 @@ export function convertRecordToMappedRows(
   return { rowsBySheet, diagnostics };
 }
 
-export function convertRecordsToXlsx(records: InputRecord[], mapping: Mapping): ConversionResult {
+export function convertRecordsToXlsx(
+  records: InputRecord[],
+  mapping: Mapping,
+  options: ConversionOptions = {}
+): ConversionResult {
   const prepared = prepareMappedSheets(mapping);
   const diagnostics = [...prepared.diagnostics];
   if (diagnostics.some((diagnostic) => diagnostic.severity === "error")) {
@@ -340,6 +352,9 @@ export function convertRecordsToXlsx(records: InputRecord[], mapping: Mapping): 
     command: "convert",
     diagnostics,
     artifacts: [],
-    xlsx: writeXlsx(sheets)
+    xlsx: writeXlsx([
+      createWorkbookCoverSheet(mapping, options.workbookMetadata),
+      ...sheets
+    ])
   };
 }
