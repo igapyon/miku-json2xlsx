@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "coreVersion": "0.6.0",
+  "assetName": "miku-ms-office-core-0.6.0.mjs",
+  "assetUrl": "https://github.com/igapyon/miku-ms-office-core/releases/download/v0.6.0/miku-ms-office-core-0.6.0.mjs",
+  "assetSha256": "0ad1b64741ab57405e4d81dc23186538f321551e0df7cf82ed0b1594c5eaacf9",
+  "writeOptions": {
+    "compression": "store",
+    "order": "stable"
+  },
+  "cases": [
+    {
+      "name": "memory-mixed",
+      "entries": [
+        {
+          "path": "xl/workbook.xml",
+          "text": "<workbook/>"
+        },
+        {
+          "path": "[Content_Types].xml",
+          "text": "types"
+        },
+        {
+          "path": "docProps/core.xml",
+          "base64": "AAEC/w=="
+        }
+      ],
+      "outputBytes": 372,
+      "outputSha256": "22c746ba09c86c630b1f8862b27dd9bcd91516b8a5ee53ab25298c485b759d3d"
+    },
+    {
+      "name": "normalized-paths",
+      "entries": [
+        {
+          "path": "/xl//worksheets/../workbook.xml#fragment",
+          "text": "book"
+        },
+        {
+          "path": "docProps\\core.xml",
+          "text": "core"
+        }
+      ],
+      "outputBytes": 246,
+      "outputSha256": "a925d89607eec2397ac967bc01632ce55e65568fa5d36f0e021d004fb058e897"
+    }
+  ]
+}

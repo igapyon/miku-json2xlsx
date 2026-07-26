@@ -1,5 +1,24 @@
 # Development Log
 
+## 2026-07-27 Streaming ZIP Portability
+
+### Scope
+
+- GitHub Issue #18
+- version 0.4.1
+
+### Adopted decisions
+
+- stored-only ZIP32処理をXLSX/OPC組立から独立したgeneric moduleへ分離する
+- memory entry、file-backed entry、await可能なsinkを同じ決定的なserializerで処理する
+- file-backed entryは64 KiB単位でCRC32計算と出力を行い、完成ZIPをメモリへ保持しない
+- path正規化、固定timestamp、安定entry順を`miku-ms-office-core 0.6.0`と揃える
+- core Release assetのversion、URL、SHA-256、期待出力hashをfixtureへ固定し、
+  通常testをnetworkや環境固有の絶対pathへ依存させない
+- 任意の直接比較では`MIKU_MS_OFFICE_CORE_RUNTIME`からruntimeを解決し、
+  asset SHA-256を確認してからbyte比較する
+- core移管後もXLSX固有のpart assemblyとatomic outputはproduct側に維持する
+
 ## 2026-07-27 Beta Contract, Agent Help, and Workbook Cover
 
 ### Scope

@@ -76,3 +76,7 @@ macOSで最大常駐メモリも記録する場合:
 
 回帰テストでは5000 recordをstdinから逐次変換し、行数、progressの出力先、
 未知path warning、後続recordの型不一致停止を検証する。
+
+ZIP writerのgeneric API、64 KiB buffer、incremental CRC32、ZIP32制約、
+`miku-ms-office-core`との互換確認、および将来の移管手順は
+[streaming-zip-portability.md](./streaming-zip-portability.md)を参照する。
