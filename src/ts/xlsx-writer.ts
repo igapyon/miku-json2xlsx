@@ -5,6 +5,7 @@ export type XlsxCellValue = string | number | boolean | Date | undefined;
 export interface XlsxSheet {
   name: string;
   rows: XlsxCellValue[][];
+  headerRows?: number[];
 }
 
 export function xlsxXml(value: string): string {
@@ -31,18 +32,22 @@ function excelDate(value: Date): number {
   return value.getTime() / 86_400_000 + 25569;
 }
 
-function cellXml(value: XlsxCellValue, row: number, column: number): string {
+function cellXml(value: XlsxCellValue, row: number, column: number, header: boolean): string {
   const ref = `${xlsxColumnName(column)}${row + 1}`;
   if (value === undefined) return `<c r="${ref}"/>`;
   if (value instanceof Date) return `<c r="${ref}" s="1"><v>${excelDate(value)}</v></c>`;
   if (typeof value === "number") return `<c r="${ref}"><v>${value}</v></c>`;
   if (typeof value === "boolean") return `<c r="${ref}" t="b"><v>${value ? 1 : 0}</v></c>`;
-  const style = row === 0 ? ` s="2"` : "";
+  const style = header ? ` s="2"` : "";
   return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xlsxXml(value)}</t></is></c>`;
 }
 
-export function xlsxRowXml(row: XlsxCellValue[], rowIndex: number): string {
-  return `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => cellXml(value, rowIndex, columnIndex)).join("")}</row>`;
+export function xlsxRowXml(
+  row: XlsxCellValue[],
+  rowIndex: number,
+  header = rowIndex === 0
+): string {
+  return `<row r="${rowIndex + 1}">${row.map((value, columnIndex) => cellXml(value, rowIndex, columnIndex, header)).join("")}</row>`;
 }
 
 export function xlsxWorksheetStart(columnCount: number, rowCount: number): string {
@@ -65,7 +70,8 @@ export function xlsxWorksheetEnd(columnCount: number, rowCount: number): string 
 function worksheetXml(sheet: XlsxSheet): string {
   const maxColumns = Math.max(1, ...sheet.rows.map((row) => row.length));
   const lastRow = Math.max(sheet.rows.length, 1);
-  const rows = sheet.rows.map((row, rowIndex) => xlsxRowXml(row, rowIndex)).join("");
+  const headerRows = new Set(sheet.headerRows ?? [0]);
+  const rows = sheet.rows.map((row, rowIndex) => xlsxRowXml(row, rowIndex, headerRows.has(rowIndex))).join("");
   return `${xlsxWorksheetStart(maxColumns, lastRow)}${rows}${xlsxWorksheetEnd(maxColumns, lastRow)}`;
 }
 

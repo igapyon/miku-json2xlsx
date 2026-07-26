@@ -1,5 +1,5 @@
 import { access, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import type {
   ConvertCommandOptions,
@@ -20,7 +20,9 @@ import {
   readJsonlRecordsFromFile,
   readJsonlRecordsFromStream,
   readRecordsFromFile,
-  readRecordsFromStdin
+  readRecordsFromFileWithFormat,
+  readRecordsFromStdin,
+  readRecordsFromStdinWithFormat
 } from "./node-input.ts";
 import { InputParseError } from "./record-reader.ts";
 import { convertJsonlStreamToXlsxFile } from "./streaming-converter.ts";
@@ -154,6 +156,8 @@ export async function runConvert(options: ConvertCommandOptions, io: CliIo): Pro
     options.inputFormat === "jsonl" ||
     (options.inputFormat === undefined && options.input !== "-" && options.input.toLowerCase().endsWith(".jsonl"));
   let conversionDetails: Record<string, unknown> = {};
+  const sourceFileName = options.input === "-" ? "stdin" : basename(options.input);
+  const mappingFileName = basename(options.mapping);
   try {
     if (streaming) {
       const records = options.input === "-"
@@ -161,7 +165,12 @@ export async function runConvert(options: ConvertCommandOptions, io: CliIo): Pro
         : readJsonlRecordsFromFile(options.input);
       const conversion = await convertJsonlStreamToXlsxFile(records, validation.mapping, temporaryPath, {
         progressInterval: options.progressInterval,
-        onProgress: (count) => io.stderr.write(`progress: ${count} records processed\n`)
+        onProgress: (count) => io.stderr.write(`progress: ${count} records processed\n`),
+        workbookMetadata: {
+          sourceFileName,
+          sourceFormat: "JSONL",
+          mappingFileName
+        }
       });
       if (conversion.status === "failure") {
         await unlink(temporaryPath).catch(() => undefined);
@@ -175,10 +184,16 @@ export async function runConvert(options: ConvertCommandOptions, io: CliIo): Pro
       };
     } else {
       const readOptions = options.inputFormat === undefined ? {} : { format: options.inputFormat };
-      const records = options.input === "-"
-        ? await readRecordsFromStdin(process.stdin, readOptions)
-        : await readRecordsFromFile(options.input, readOptions);
-      const conversion = convertRecordsToXlsx(records, validation.mapping);
+      const input = options.input === "-"
+        ? await readRecordsFromStdinWithFormat(process.stdin, readOptions)
+        : await readRecordsFromFileWithFormat(options.input, readOptions);
+      const conversion = convertRecordsToXlsx(input.records, validation.mapping, {
+        workbookMetadata: {
+          sourceFileName,
+          sourceFormat: input.format === "jsonl" ? "JSONL" : "JSON",
+          mappingFileName
+        }
+      });
       if (conversion.status === "failure" || !conversion.xlsx) {
         return writeExpectedFailure(conversion, options.resultFormat, io);
       }

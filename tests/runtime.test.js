@@ -219,6 +219,21 @@ describe("mapping validation", () => {
     );
   });
 
+  it("reserves README for the generated workbook cover", () => {
+    const mapping = JSON.parse(readFileSync(new URL("./fixtures/mapping-flat.json", import.meta.url), "utf8"));
+    mapping.sheets[0].name = "readme";
+    const result = parseAndValidateMapping(JSON.stringify(mapping));
+    expect(result).toMatchObject({
+      status: "failure",
+      diagnostics: [
+        expect.objectContaining({
+          code: "MAPPING_RESERVED_SHEET_NAME",
+          source: { jsonPath: "$.sheets[0].name" }
+        })
+      ]
+    });
+  });
+
   it("rejects Excel-invalid and case-insensitively duplicated sheet names", () => {
     const result = parseAndValidateMapping(
       JSON.stringify({

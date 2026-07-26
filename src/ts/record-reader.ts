@@ -40,6 +40,27 @@ function formatFromSourceName(sourceName: string): InputFormat | undefined {
   return undefined;
 }
 
+export function detectInputFormat(
+  text: string,
+  options: ReadRecordsOptions = {}
+): InputFormat {
+  const sourceName = options.sourceName ?? "stdin";
+  const configured = options.format ?? formatFromSourceName(sourceName);
+  if (configured) return configured;
+
+  const firstCharacter = text.trimStart()[0];
+  if (firstCharacter === "[") return "json";
+  if (firstCharacter === "{") {
+    try {
+      JSON.parse(text);
+      return "json";
+    } catch {
+      return "jsonl";
+    }
+  }
+  return "jsonl";
+}
+
 function parseJson(text: string, sourceName: string): InputRecord[] {
   let value: unknown;
   try {
@@ -91,23 +112,7 @@ function parseJsonl(text: string, sourceName: string): InputRecord[] {
 
 export function readRecords(text: string, options: ReadRecordsOptions = {}): InputRecord[] {
   const sourceName = options.sourceName ?? "stdin";
-  const format = options.format ?? formatFromSourceName(sourceName);
-  if (format) {
-    return format === "json" ? parseJson(text, sourceName) : parseJsonl(text, sourceName);
-  }
-
-  const firstCharacter = text.trimStart()[0];
-  if (firstCharacter === "[") {
-    return parseJson(text, sourceName);
-  }
-
-  if (firstCharacter === "{") {
-    try {
-      return parseJson(text, sourceName);
-    } catch {
-      return parseJsonl(text, sourceName);
-    }
-  }
-
-  return parseJsonl(text, sourceName);
+  return detectInputFormat(text, options) === "json"
+    ? parseJson(text, sourceName)
+    : parseJsonl(text, sourceName);
 }

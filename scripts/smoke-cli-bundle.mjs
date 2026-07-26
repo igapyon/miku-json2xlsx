@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -9,6 +9,14 @@ for (const args of [["--help"], ["--version"]]) {
   const result = spawnSync(process.execPath, [cliBundle, ...args], { encoding: "utf8" });
   if (result.status !== 0) {
     throw new Error(`CLI bundle smoke failed for ${args.join(" ")}: ${result.stderr}`);
+  }
+  if (args[0] === "--help" && ![
+    "Minimal mapping v1:",
+    "Convert options:",
+    "Inspect options:",
+    "https://github.com/igapyon/miku-json2xlsx/blob/devel/docs/mapping-schema.md"
+  ].every((token) => result.stdout.includes(token))) {
+    throw new Error("CLI bundle help is missing the standalone agent contract.");
   }
 }
 
@@ -38,6 +46,9 @@ if (
   convertPayload.artifacts?.[0]?.path !== outputPath
 ) {
   throw new Error("CLI bundle convert returned an unexpected result.");
+}
+if (!readFileSync(outputPath).includes(Buffer.from("README"))) {
+  throw new Error("CLI bundle convert did not generate the README cover sheet.");
 }
 
 const inspectResult = spawnSync(

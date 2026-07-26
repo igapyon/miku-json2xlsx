@@ -1,5 +1,27 @@
 # Development Log
 
+## 2026-07-27 Beta Contract, Agent Help, and Workbook Cover
+
+### Scope
+
+- GitHub Issue #20
+- GitHub Issue #21
+- GitHub Issue #22
+- version 0.4.0
+
+### Adopted decisions
+
+- 0.xをベータ版とし、互換性上の注意と安定版移行条件を公開する
+- 単体CLI bundleの`--help`へmapping v1最小例、command別option、公開URLを含める
+- 生成XLSXの左端へ英語の`README`データ辞書を置く
+- `README`、root、mapping順のchildというsheet順を採用する
+- buffered JSONとstreaming JSONLで同じcover builderを使用する
+- 入力とmappingはbasenameだけを記録し、絶対path、生成日時、formula、外部参照を含めない
+- 入力形式固有metadataを除き、buffered/streamingのdata sheet semanticsを一致させる
+- `README`をmappingの予約sheet名とする
+- semantic roundtripでは配備済みmiku Office skillからCLI artifactを実行時解決し、
+  repositoryへCodex skillの絶対pathを固定しない
+
 ## 2026-07-25 CLI Responsibility Refactoring
 
 ### Scope
