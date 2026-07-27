@@ -3,7 +3,7 @@
 ## 現在の実装
 
 metadata command、入力構造を調査する`inspect`、mapping schemaを検証する
-`validate-mapping`、およびroot/child mappingに従う型付きXLSX変換を実装している。
+`validate-mapping`、自動mapping生成、およびroot/child mappingに従う型付きXLSX変換を実装している。
 
 ```bash
 npm run cli -- --help
@@ -32,7 +32,8 @@ npm run cli -- convert \
 miku-json2xlsx convert \
   --input <path|-> \
   --output <path.xlsx> \
-  --mapping <path> \
+  [--mapping <path>] \
+  [--mapping-output <path>] \
   [--input-format json|jsonl] \
   [--progress-interval <count>] \
   [--overwrite] \
@@ -41,7 +42,8 @@ miku-json2xlsx convert \
 
 - `--input`: UTF-8 JSON / JSONLファイル、またはstdinを表す `-`
 - `--output`: XLSX出力先。binary artifactを通常stdoutへ混在させないため `-` は不可
-- `--mapping`: 明示的なmappingファイル
+- `--mapping`: 明示的なmappingファイルだけを変換契約として使用する。省略時は入力ファイルからmapping v1を自動生成する
+- `--mapping-output`: 自動生成したmappingをJSONファイルへ保存する。既定は保存しない。`--mapping`との併用は不可
 - `--input-format`: 入力形式を明示する。`.jsonl` pathは省略時もJSONLとして扱う
 - `--progress-interval`: JSONL逐次変換で指定件数ごとにstderrへ進捗を出す。defaultは`0`（無効）
 - `--overwrite`: 既存出力の置換を明示的に許可する
@@ -50,6 +52,10 @@ miku-json2xlsx convert \
 JSON / JSONL読込はruntime APIと同じ経路で行う。sheetとcolumnはmapping順、rowは
 入力順・子配列順を維持する。v1のchild sheetはroot sheetを直接parentに持ち、
 sourcePath末尾に1つの`[]`を置く形式を扱う。
+
+入力ファイルで`--mapping`を省略すると自動mappingを使用する。stdin `-`は二度読み
+できないため`--mapping`を必須とする。自動mappingの列生成規則とJSONL二段階走査は
+[automatic-mapping.md](./automatic-mapping.md)を参照する。
 
 `.jsonl`ファイル、または`--input-format jsonl`を指定した入力は逐次変換する。
 stdinを確実に逐次変換するには`--input-format jsonl`を明示する。JSON配列と単一objectは
@@ -111,6 +117,7 @@ mappingが有効なら終了コード`0`、不正または読込不能なら構�
 {
   "status": "success",
   "command": "convert",
+  "mappingMode": "explicit",
   "diagnostics": [],
   "artifacts": [
     {
@@ -120,6 +127,10 @@ mappingが有効なら終了コード`0`、不正または読込不能なら構�
   ]
 }
 ```
+
+`mappingMode`は`explicit`または`auto`であり、成功した変換に使用したmapping modeを示す。
+`--mapping-output`を指定した成功結果では、`artifacts`に
+`{ "kind": "mapping", "path": "<mapping-output>" }`も含める。
 
 `diagnostics[]` は次を持つ。
 

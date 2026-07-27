@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import type { InputFormat } from "./record-reader.ts";
 
 export type ResultFormat = "text" | "json";
@@ -5,7 +7,8 @@ export type ResultFormat = "text" | "json";
 export interface ConvertCommandOptions {
   input: string;
   output: string;
-  mapping: string;
+  mapping?: string;
+  mappingOutput?: string;
   inputFormat?: InputFormat;
   progressInterval: number;
   overwrite: boolean;
@@ -61,7 +64,7 @@ export function parseConvertOptions(args: string[]): ConvertCommandOptions | str
       continue;
     }
 
-    if (!["--input", "--input-format", "--output", "--mapping", "--progress-interval", "--result-format"].includes(option)) {
+    if (!["--input", "--input-format", "--output", "--mapping", "--mapping-output", "--progress-interval", "--result-format"].includes(option)) {
       return `Unsupported convert option: ${option}`;
     }
     if (seen.has(option)) return `Option ${option} must not be repeated.`;
@@ -80,6 +83,7 @@ export function parseConvertOptions(args: string[]): ConvertCommandOptions | str
     }
     if (option === "--output") values.output = value;
     if (option === "--mapping") values.mapping = value;
+    if (option === "--mapping-output") values.mappingOutput = value;
     if (option === "--progress-interval") {
       const parsed = parseIntegerOption(value, option, true, 1_000_000_000);
       if (typeof parsed === "string") return parsed;
@@ -93,8 +97,20 @@ export function parseConvertOptions(args: string[]): ConvertCommandOptions | str
     }
   }
 
-  for (const required of ["input", "output", "mapping"] as const) {
+  for (const required of ["input", "output"] as const) {
     if (!values[required]) return `Missing required option: --${required}`;
+  }
+  if (!values.mapping && values.input === "-") {
+    return "Automatic mapping requires --input to be a file path; stdin requires --mapping.";
+  }
+  if (values.mapping && values.mappingOutput) {
+    return "--mapping-output is available only when --mapping is omitted.";
+  }
+  if (values.mappingOutput === "-") {
+    return "--mapping-output must be a file path.";
+  }
+  if (values.mappingOutput && resolve(values.mappingOutput) === resolve(values.output!)) {
+    return "--mapping-output must differ from --output.";
   }
   if (values.output === "-") {
     return "--output must be a file path because XLSX is a binary artifact.";

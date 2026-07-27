@@ -1,5 +1,15 @@
 # Development Log
 
+## 2026-07-27 Automatic Mapping
+
+- `--mapping`指定時は手動mapping、省略時は自動mappingとする変換モードを定義した
+- 自動mappingはトップレベルobjectをJSON列として保持し、配下の末端項目を通常列へ展開する
+- JSONLファイルは事前走査とstreaming変換の二段階で処理する
+- mapping解決を変換実行から分離し、通常JSONは自動mapping生成時の読込済みrecordを本変換で再利用する
+- 任意の`--mapping-output`で自動生成mappingを決定的な整形JSONとして保存できるようにした
+- 二段階の間のfile変更検知は初期版へ入れず、将来考慮点として仕様に記録した
+- 明示mappingによる既存の型、列順、child sheet変換契約は変更しない
+
 ## 2026-07-27 Streaming ZIP Portability
 
 ### Scope

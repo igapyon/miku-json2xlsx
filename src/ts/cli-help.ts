@@ -3,7 +3,7 @@ export const HELP_TEXT = `miku-json2xlsx - beta local-first JSON / JSONL to XLSX
 Usage:
   miku-json2xlsx inspect --input <path|-> [options]
   miku-json2xlsx validate-mapping --mapping <path> [options]
-  miku-json2xlsx convert --input <path|-> --output <path.xlsx> --mapping <path> [options]
+  miku-json2xlsx convert --input <path|-> --output <path.xlsx> [--mapping <path>] [options]
   miku-json2xlsx --help
   miku-json2xlsx --version
 
@@ -16,10 +16,11 @@ Description:
 
 Recommended agent workflow:
   1. Run inspect --result-format json and review inspection.scope.
-  2. Create an explicit mapping, then run validate-mapping --result-format json.
-  3. Run convert --result-format json with the validated mapping.
+  2. Run convert without --mapping for deterministic automatic mapping.
+  3. To control columns explicitly, create and validate a mapping, then pass it
+     to convert with --mapping.
   4. Check the exit code, status, diagnostics, artifacts, and stream statistics.
-  The CLI does not infer or approve a mapping with AI.
+  Automatic mapping is deterministic and does not use AI.
 
 Minimal mapping v1:
   {
@@ -39,14 +40,17 @@ Minimal mapping v1:
   childOrderColumn, sourceRecordColumn, and a sourcePath ending in [].
 
 Default behavior:
-  Input, output, and mapping must be explicit. Existing output is protected
-  unless --overwrite is present. Result format defaults to text. No network
-  access is performed.
+  Input and output must be explicit. Mapping defaults to automatic generation
+  for file input; --mapping selects the explicit mode. Existing output is
+  protected unless --overwrite is present. Result format defaults to text.
+  No network access is performed.
 
 Inputs:
   --input accepts a UTF-8 JSON / JSONL path or - for stdin.
   inspect and convert can explicitly select json or jsonl with --input-format.
-  --mapping accepts a UTF-8 JSON mapping v1 file.
+  --mapping accepts a UTF-8 JSON mapping v1 file. When omitted, convert scans
+  the input file and generates mapping v1 before conversion.
+  --mapping-output optionally saves that generated mapping as deterministic JSON.
   JSONL input is processed incrementally when selected by .jsonl extension or
   --input-format jsonl. Progress is written only to stderr.
 
@@ -55,24 +59,26 @@ Outputs:
   --version writes the product name and package version to stdout.
   --result-format json writes one machine-readable operation result to stdout.
   Text diagnostics and JSONL progress are written to stderr.
-  convert writes one XLSX only to --output; binary XLSX is never mixed into
-  normal stdout and no sidecar files are generated.
+  convert writes one XLSX to --output. With automatic mapping,
+  --mapping-output additionally writes the generated mapping JSON. Binary XLSX
+  is never mixed into normal stdout.
 
 Generated artifacts:
   Normal convert usage generates the XLSX named by --output. Its first sheet is
   an English README data dictionary, followed by the root and mapped child
-  sheets. Development builds also create ignored dist/ and bundle/ files.
+  sheets. --mapping-output adds a reusable mapping artifact. Development builds
+  also create ignored dist/ and bundle/ files.
 
 Overwrite behavior:
-  --overwrite explicitly permits replacing --output. Conversion completes to a
-  temporary file before the output path is replaced.
+  --overwrite explicitly permits replacing --output and --mapping-output.
+  Conversion prepares requested artifacts in temporary files before publishing.
 
 Machine-readable output contract:
   --result-format json writes one stable JSON object to stdout. Inspect results
   use schemaVersion 1. Expected failures use status=failure and structured
   diagnostics. Successful convert results list completed XLSX files in
-  artifacts. Streamed JSONL results also report inputMode, recordsProcessed,
-  and rowsWritten.
+  artifacts and report mappingMode=explicit or auto. Streamed JSONL results also
+  report inputMode, recordsProcessed, and rowsWritten.
 
 Diagnostics / warnings:
   Diagnostics contain code, message, severity, and optional source location.
@@ -83,8 +89,9 @@ Diagnostics / warnings:
 Scope boundaries:
   This CLI does not convert DOCX/PPTX, reverse XLSX to JSON, design arbitrary
   report layouts, or make AI mapping decisions. JSON arrays and single objects
-  are buffered; bounded-memory conversion applies to JSONL. Initial child sheets
-  must directly reference the root and use one trailing [] array marker.
+  are buffered; bounded-memory conversion applies to JSONL. Automatic mapping
+  requires a file and keeps arrays as JSON columns. Initial explicit child
+  sheets must directly reference the root and use one trailing [] array marker.
 
 Exit codes:
   0  success
@@ -96,7 +103,8 @@ Convert options:
   --input <path|->          JSON / JSONL file path, or - for stdin.
   --input-format <format>   json or jsonl; otherwise infer from path/content.
   --output <path.xlsx>      XLSX output path. - is not accepted.
-  --mapping <path>          Explicit mapping v1 file path.
+  --mapping <path>          Explicit mapping v1 file; omit for automatic mapping.
+  --mapping-output <path>   Save generated mapping JSON (automatic mode only).
   --progress-interval <n>   Report every n streamed records to stderr (default: 0).
   --overwrite               Permit replacement of an existing output.
   --result-format <format>  text (default) or json.
@@ -120,6 +128,8 @@ Examples:
   miku-json2xlsx inspect --input records.jsonl --result-format json
   miku-json2xlsx validate-mapping --mapping mapping.json --result-format json
   miku-json2xlsx convert --input records.json --output records.xlsx --mapping mapping.json --result-format json
+  miku-json2xlsx convert --input records.jsonl --output records.xlsx --result-format json
+  miku-json2xlsx convert --input records.jsonl --output records.xlsx --mapping-output generated-mapping.json --result-format json
   miku-json2xlsx convert --input - --input-format jsonl --output records.xlsx --mapping mapping.json --result-format json
 
 References:

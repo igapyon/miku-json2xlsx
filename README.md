@@ -2,7 +2,7 @@
 
 `miku-json2xlsx` は、JSONまたはJSONLを、人がMicrosoft Excelで閲覧、フィルター、整理、集計できる `.xlsx` ワークブックへ変換するベータ版のローカル実行CLIです。
 
-入力構造を調査し、明示されたmappingに従って再現可能な変換を行います。AIによる構造判断はCLIへ埋め込まず、別リポジトリのAgent Skillなどの呼び出し側へ分離します。
+入力構造を事前走査してmappingを自動生成するか、明示されたmappingに従って再現可能な変換を行います。自動mappingは決定的な規則で生成し、AIによる構造判断は使用しません。
 
 ## 現在の状態
 
@@ -12,6 +12,7 @@ JSON / JSONLのruntime入力API、入力構造を調べる`inspect`、mapping設
 フラット化し、子配列は親ID・子順序・入力record番号を持つ別sheetへ展開します。
 型変換、unsafe integer、数式注入対策、Excel上限は構造化diagnosticとして報告します。
 JSONLはmappingを列契約として逐次読み取りし、入力全件や完成XLSXをメモリへ保持せず変換します。
+`--mapping`を省略したJSONLファイルは一度事前走査して列を確定し、二度目の逐次読込で変換します。
 
 0.x期間中はmapping、CLI/runtime API、diagnostic、workbook構造が変更される可能性があります。
 元データとmappingを保持し、生成XLSXを確認して利用してください。詳細と安定版への移行条件は
@@ -47,6 +48,30 @@ npm run cli -- convert \
   --input tests/fixtures/e2e-comprehensive.json \
   --output records.xlsx \
   --mapping tests/fixtures/mapping-e2e.json \
+  --result-format json
+```
+
+mappingを作らず、入力項目を自動的に列へ展開することもできます。
+
+```bash
+npm run cli -- convert \
+  --input tests/fixtures/auto-records.jsonl \
+  --output auto-records.xlsx \
+  --result-format json
+```
+
+`--mapping`を省略すると自動mappingになります。自動mappingはトップレベルobjectを
+JSON列として保持し、その末端項目も通常列へ展開します。列や型を制御したい場合だけ
+`--mapping mapping.json`を指定します。
+
+自動生成したmappingを再利用可能なJSONファイルとして残す場合だけ、
+`--mapping-output`を指定します。既定ではmappingファイルを生成しません。
+
+```bash
+npm run cli -- convert \
+  --input tests/fixtures/auto-records.jsonl \
+  --output auto-records.xlsx \
+  --mapping-output generated-mapping.json \
   --result-format json
 ```
 
@@ -174,6 +199,8 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
   厳密に保持する値は入力とmappingの両方で`string`にしてください。
 - Excelの1 sheetあたり1,048,576行、16,384列、1 cellあたり32,767文字を超えると停止します。
 - mappingにないJSONLのleaf pathは`STREAM_UNKNOWN_PATH` warningで明示し、出力しません。
+- 自動mapping初期版は入力ファイルだけを対象とし、stdin `-`には使用できません。
+- 自動mappingでは配列をJSON列として保持し、自動的なchild sheet化は行いません。
 - `README`は生成カバーsheetの予約名であり、mappingのsheet名には使用できません。
 
 ## Repository operation
@@ -192,6 +219,7 @@ Node.js 24でbuild、smoke testし、次の3ファイルを同じReleaseへ添�
 - [mapping schema](./docs/mapping-schema.md)
 - [変換diagnosticとExcel安全対策](./docs/conversion-diagnostics.md)
 - [巨大JSONLストリーミング契約](./docs/streaming-jsonl.md)
+- [自動mapping仕様](./docs/automatic-mapping.md)
 - [Streaming ZIP移管可能性とcore互換契約](./docs/streaming-zip-portability.md)
 - [semantic roundtrip検証手順](./docs/semantic-roundtrip.md)
 - [Workbook READMEカバー仕様](./docs/workbook-cover.md)

@@ -46,6 +46,63 @@ describe("CLI option parsing", () => {
     ])).toBe("--output must be a file path because XLSX is a binary artifact.");
   });
 
+  it("defaults file input to automatic mapping and requires mapping for stdin", () => {
+    expect(parseConvertOptions([
+      "--input",
+      "records.json",
+      "--output",
+      "records.xlsx",
+      "--mapping-output",
+      "generated-mapping.json"
+    ])).toEqual({
+      input: "records.json",
+      output: "records.xlsx",
+      mappingOutput: "generated-mapping.json",
+      progressInterval: 0,
+      overwrite: false,
+      resultFormat: "text"
+    });
+    expect(parseConvertOptions([
+      "--input",
+      "-",
+      "--output",
+      "records.xlsx"
+    ])).toBe("Automatic mapping requires --input to be a file path; stdin requires --mapping.");
+    expect(parseConvertOptions([
+      "--input",
+      "records.json",
+      "--output",
+      "records.xlsx",
+      "--mapping",
+      "mapping.json",
+      "--mapping-output",
+      "generated-mapping.json"
+    ])).toBe("--mapping-output is available only when --mapping is omitted.");
+    expect(parseConvertOptions([
+      "--input",
+      "records.json",
+      "--output",
+      "records.xlsx",
+      "--mapping-output",
+      "-"
+    ])).toBe("--mapping-output must be a file path.");
+    expect(parseConvertOptions([
+      "--input",
+      "records.json",
+      "--output",
+      "./records.xlsx",
+      "--mapping-output",
+      "records.xlsx"
+    ])).toBe("--mapping-output must differ from --output.");
+    expect(parseConvertOptions([
+      "--input",
+      "records.json",
+      "--output",
+      "records.xlsx",
+      "--auto-mapping"
+    ])).toBe("Unsupported convert option: --auto-mapping");
+  });
+
   it("validates inspect numeric options and keeps their defaults", () => {
     expect(parseInspectOptions(["--input", "records.jsonl"])).toEqual({
       input: "records.jsonl",

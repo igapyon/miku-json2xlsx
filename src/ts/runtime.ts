@@ -11,6 +11,8 @@ export type {
   OperationResult
 } from "./diagnostics.ts";
 export { inspectRecords } from "./inspector.ts";
+export { generateAutoMapping } from "./auto-mapping.ts";
+export type { AutoMappingResult } from "./auto-mapping.ts";
 export type {
   InspectionReport,
   InspectOptions,
