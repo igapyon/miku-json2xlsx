@@ -25,6 +25,7 @@ AIによるmapping候補の作成と人の承認は呼び出し側の責務で�
 {
   "status": "success",
   "command": "convert",
+  "mappingMode": "explicit",
   "diagnostics": [],
   "artifacts": [
     {
@@ -37,9 +38,13 @@ AIによるmapping候補の作成と人の承認は呼び出し側の責務で�
 
 - `status`: `success`または`failure`
 - `command`: `inspect`、`validate-mapping`、`convert`
+- `mappingMode`: 成功した`convert`で使用した`explicit`または`auto`
 - `diagnostics`: 安定した`code`、`message`、`severity`と任意の`source`
 - `artifacts`: `convert`と`validate-mapping`で使用する。完成したartifactだけを列挙し、
   失敗時は空配列。`inspect` resultでは省略する
+
+自動mappingで`--mapping-output`を指定した成功結果は、XLSXの
+`{ "kind": "xlsx", ... }`に加えて`{ "kind": "mapping", ... }`を列挙する。
 
 `source`は必要に応じて`input`、`line`、`recordNumber`、`jsonPath`、`sheet`、
 `column`を持つ。Agentは人向け`message`の文字列比較ではなく`code`で分岐する。

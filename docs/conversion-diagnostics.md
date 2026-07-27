@@ -11,6 +11,9 @@ JSON resultでは`diagnostics[]`へ格納し、text modeではstderrへ出力す
 | `EXCEL_FORMULA_INJECTION_PREVENTED` | `=`, `+`, `-`, `@`で始まる文字列をformulaではなくinline stringとして保存する |
 | `EXCEL_NUMBER_PRECISION_RISK` | JavaScriptのsafe integer範囲外の整数をExcel数値ではなく文字列として保存する |
 | `STREAM_UNKNOWN_PATH` | JSONLの後続recordでmappingにないleaf pathを検出し、値を出力せず明示する |
+| `AUTO_MAPPING_RECORD_OBJECT_REQUIRED` | 自動mapping対象にJSON objectではないrecordがある |
+| `AUTO_MAPPING_UNSUPPORTED_PROPERTY_NAME` | mapping v1のJSON pathで表現できないproperty名がある |
+| `AUTO_MAPPING_NO_COLUMNS` | 自動mapping対象から列を1つも生成できない |
 | `STREAM_DIAGNOSTICS_TRUNCATED` | 大規模入力でdiagnostic保持上限を超えた件数を明示する |
 | `STREAM_UNKNOWN_PATHS_TRUNCATED` | 未知path追跡上限を超えた出現数を明示する |
 

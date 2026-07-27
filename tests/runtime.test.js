@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   convertRecordsToXlsx,
+  generateAutoMapping,
   getProductInfo,
   InputParseError,
   inspectRecords,
@@ -169,6 +170,46 @@ describe("record inspection", () => {
 });
 
 describe("mapping validation", () => {
+  it("generates a deterministic root mapping with object preservation and leaf columns", async () => {
+    const result = await generateAutoMapping(readRecords(JSON.stringify([
+      { id: 1, payload: { customer: "Alice" } },
+      { id: 2, payload: { amount: 1200, customer: "Bob" } }
+    ])));
+
+    expect(result).toEqual({
+      status: "success",
+      diagnostics: [],
+      recordsScanned: 2,
+      mapping: {
+        schemaVersion: 1,
+        sheets: [{
+          name: "Records",
+          kind: "root",
+          sourcePath: "$",
+          recordIdColumn: "record_id",
+          sourceRecordColumn: "source_record",
+          columns: [
+            { name: "id", sourcePath: "$.id", type: "number" },
+            { name: "payload", sourcePath: "$.payload", type: "json" },
+            { name: "payload.amount", sourcePath: "$.payload.amount", type: "number" },
+            { name: "payload.customer", sourcePath: "$.payload.customer", type: "string" }
+          ]
+        }]
+      }
+    });
+  });
+
+  it("rejects records and property names mapping v1 cannot represent automatically", async () => {
+    await expect(generateAutoMapping(readRecords("[1]"))).resolves.toMatchObject({
+      status: "failure",
+      diagnostics: [{ code: "AUTO_MAPPING_RECORD_OBJECT_REQUIRED" }]
+    });
+    await expect(generateAutoMapping(readRecords('[{"not-supported":1}]'))).resolves.toMatchObject({
+      status: "failure",
+      diagnostics: [{ code: "AUTO_MAPPING_UNSUPPORTED_PROPERTY_NAME", source: { jsonPath: "$.not-supported" } }]
+    });
+  });
+
   it("validates a deterministic root and child sheet mapping", () => {
     const mapping = JSON.parse(readFileSync(new URL("./fixtures/mapping-valid.json", import.meta.url), "utf8"));
     const result = parseAndValidateMapping(JSON.stringify(mapping));

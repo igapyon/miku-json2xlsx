@@ -75,6 +75,8 @@ describe("miku-json2xlsx CLI scaffold", () => {
     expect(result.stdout).toContain("status=success and exit code 0");
     expect(result.stdout).toContain("https://github.com/igapyon/miku-json2xlsx/blob/devel/docs/agent-json-contract.md");
     expect(result.stdout).toContain('"schemaVersion": 1');
+    expect(result.stdout).not.toContain("--auto-mapping");
+    expect(result.stdout).toContain("--mapping-output <path>");
   });
 
   it("rejects an empty invocation as invalid usage", () => {
@@ -113,7 +115,8 @@ describe("miku-json2xlsx CLI scaffold", () => {
       status: "success",
       command: "convert",
       diagnostics: [],
-      artifacts: [{ kind: "xlsx", path: output }]
+      artifacts: [{ kind: "xlsx", path: output }],
+      mappingMode: "explicit"
     });
     const entries = readStoredZipEntries(output);
     expect([...entries.keys()]).toEqual([...entries.keys()].sort());
@@ -135,6 +138,81 @@ describe("miku-json2xlsx CLI scaffold", () => {
     expect(sheet).toContain('<c r="D2" s="1"><v>');
     expect(sheet).toContain('state="frozen"');
     expect(sheet).toContain('<autoFilter ref="A1:F3"/>');
+  });
+
+  it("automatically maps a complete JSONL scan before streaming conversion", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-auto-"));
+    const output = join(directory, "auto.xlsx");
+    const mappingOutput = join(directory, "generated-mapping.json");
+    const result = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/auto-records.jsonl",
+      "--output",
+      output,
+      "--mapping-output",
+      mappingOutput,
+      "--result-format",
+      "json"
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "success",
+      command: "convert",
+      mappingMode: "auto",
+      inputMode: "streaming-jsonl",
+      recordsProcessed: 2,
+      rowsWritten: { Records: 2 },
+      diagnostics: [],
+      artifacts: [
+        { kind: "xlsx", path: output },
+        { kind: "mapping", path: mappingOutput }
+      ]
+    });
+    const mappingText = readFileSync(mappingOutput, "utf8");
+    expect(mappingText.endsWith("\n")).toBe(true);
+    expect(mappingText).toContain('\n  "schemaVersion": 1,\n');
+    expect(JSON.parse(mappingText).sheets[0].columns).toEqual([
+      { name: "id", sourcePath: "$.id", type: "number" },
+      { name: "payload", sourcePath: "$.payload", type: "json" },
+      { name: "payload.amount", sourcePath: "$.payload.amount", type: "number" },
+      { name: "payload.customer", sourcePath: "$.payload.customer", type: "string" }
+    ]);
+    const entries = readStoredZipEntries(output);
+    const cover = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
+    expect(cover).toContain(">generated-mapping.json</t>");
+    expect(cover).toContain(">$.payload.amount</t>");
+    const records = entries.get("xl/worksheets/sheet2.xml").toString("utf8");
+    expect(records).toContain(">payload</t>");
+    expect(records).toContain(">payload.amount</t>");
+    expect(records).toContain(">payload.customer</t>");
+    expect(records).toContain('>{&quot;customer&quot;:&quot;Alice&quot;}</t>');
+    expect(records).toContain('<c r="C3"><v>1200</v></c>');
+  });
+
+  it("automatically maps a buffered JSON file", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-auto-"));
+    const output = join(directory, "auto-json.xlsx");
+    const result = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/flat-records.json",
+      "--output",
+      output,
+      "--result-format",
+      "json"
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: "success",
+      mappingMode: "auto",
+      diagnostics: []
+    });
+    expect(readStoredZipEntries(output).get("xl/worksheets/sheet2.xml").toString("utf8"))
+      .toContain(">createdAt</t>");
   });
 
   it("streams large JSONL with bounded progress output and reports row counts", () => {
@@ -475,6 +553,58 @@ describe("miku-json2xlsx CLI scaffold", () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toBe("");
     expect(JSON.parse(result.stdout)).toMatchObject({ status: "failure", diagnostics: [{ code: "OUTPUT_EXISTS" }] });
+  });
+
+  it("protects and overwrites an optional generated mapping artifact with the XLSX", () => {
+    const directory = mkdtempSync(join(tmpdir(), "miku-json2xlsx-auto-output-"));
+    const output = join(directory, "records.xlsx");
+    const secondOutput = join(directory, "records-second.xlsx");
+    const mappingOutput = join(directory, "generated-mapping.json");
+    const first = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/auto-records.jsonl",
+      "--output",
+      output,
+      "--mapping-output",
+      mappingOutput
+    ]);
+    expect(first.status).toBe(0);
+
+    const protectedResult = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/auto-records.jsonl",
+      "--output",
+      secondOutput,
+      "--mapping-output",
+      mappingOutput,
+      "--result-format",
+      "json"
+    ]);
+    expect(protectedResult.status).toBe(1);
+    expect(existsSync(secondOutput)).toBe(false);
+    expect(JSON.parse(protectedResult.stdout)).toMatchObject({
+      diagnostics: [{ code: "OUTPUT_EXISTS", source: { input: mappingOutput } }]
+    });
+
+    const overwritten = runCli([
+      "convert",
+      "--input",
+      "tests/fixtures/auto-records.jsonl",
+      "--output",
+      output,
+      "--mapping-output",
+      mappingOutput,
+      "--overwrite",
+      "--result-format",
+      "json"
+    ]);
+    expect(overwritten.status).toBe(0);
+    expect(JSON.parse(overwritten.stdout).artifacts).toEqual([
+      { kind: "xlsx", path: output },
+      { kind: "mapping", path: mappingOutput }
+    ]);
   });
 
   it("rejects missing options and binary stdout as invalid usage", () => {
