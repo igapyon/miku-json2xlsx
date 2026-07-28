@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inflateRawSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
@@ -16,20 +17,25 @@ function runCli(args, options = {}) {
   });
 }
 
-function readStoredZipEntries(path) {
+function readZipEntries(path) {
   const data = readFileSync(path);
   const entries = new Map();
   let offset = 0;
   while (data.readUInt32LE(offset) === 0x04034b50) {
+    const compression = data.readUInt16LE(offset + 8);
     const compressedSize = data.readUInt32LE(offset + 18);
     const nameLength = data.readUInt16LE(offset + 26);
     const extraLength = data.readUInt16LE(offset + 28);
     const nameStart = offset + 30;
     const dataStart = nameStart + nameLength + extraLength;
-    entries.set(
-      data.subarray(nameStart, nameStart + nameLength).toString("utf8"),
-      data.subarray(dataStart, dataStart + compressedSize)
-    );
+    const compressed = data.subarray(dataStart, dataStart + compressedSize);
+    const content = compression === 0
+      ? compressed
+      : compression === 8
+        ? inflateRawSync(compressed)
+        : undefined;
+    if (!content) throw new Error(`Unsupported ZIP compression method: ${compression}`);
+    entries.set(data.subarray(nameStart, nameStart + nameLength).toString("utf8"), content);
     offset = dataStart + compressedSize;
   }
   return entries;
@@ -118,7 +124,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
       artifacts: [{ kind: "xlsx", path: output }],
       mappingMode: "explicit"
     });
-    const entries = readStoredZipEntries(output);
+    const entries = readZipEntries(output);
     expect([...entries.keys()]).toEqual([...entries.keys()].sort());
     expect(entries.has("[Content_Types].xml")).toBe(true);
     const workbook = entries.get("xl/workbook.xml").toString("utf8");
@@ -180,7 +186,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
       { name: "payload.amount", sourcePath: "$.payload.amount", type: "number" },
       { name: "payload.customer", sourcePath: "$.payload.customer", type: "string" }
     ]);
-    const entries = readStoredZipEntries(output);
+    const entries = readZipEntries(output);
     const cover = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
     expect(cover).toContain(">generated-mapping.json</t>");
     expect(cover).toContain(">$.payload.amount</t>");
@@ -211,7 +217,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
       mappingMode: "auto",
       diagnostics: []
     });
-    expect(readStoredZipEntries(output).get("xl/worksheets/sheet2.xml").toString("utf8"))
+    expect(readZipEntries(output).get("xl/worksheets/sheet2.xml").toString("utf8"))
       .toContain(">createdAt</t>");
   });
 
@@ -251,7 +257,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
       rowsWritten: { Records: 5_000 },
       diagnostics: []
     });
-    const entries = readStoredZipEntries(output);
+    const entries = readZipEntries(output);
     const cover = entries.get("xl/worksheets/sheet1.xml").toString("utf8");
     expect(cover).toContain(">stdin</t>");
     expect(cover).toContain(">JSONL</t>");
@@ -290,8 +296,8 @@ describe("miku-json2xlsx CLI scaffold", () => {
 
     expect(buffered.status).toBe(0);
     expect(streamed.status).toBe(0);
-    const bufferedEntries = readStoredZipEntries(bufferedOutput);
-    const streamedEntries = readStoredZipEntries(streamedOutput);
+    const bufferedEntries = readZipEntries(bufferedOutput);
+    const streamedEntries = readZipEntries(streamedOutput);
     expect(streamedEntries.get("xl/worksheets/sheet2.xml")).toEqual(
       bufferedEntries.get("xl/worksheets/sheet2.xml")
     );
@@ -382,7 +388,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
     ]);
 
     expect(result.status).toBe(0);
-    const entries = readStoredZipEntries(output);
+    const entries = readZipEntries(output);
     const workbook = entries.get("xl/workbook.xml").toString("utf8");
     expect(workbook).toContain('<sheet name="README" sheetId="1" r:id="rId1"/>');
     expect(workbook).toContain('<sheet name="Records" sheetId="2" r:id="rId2"/>');
@@ -478,7 +484,7 @@ describe("miku-json2xlsx CLI scaffold", () => {
       sheet: "Records",
       column: "id"
     });
-    const sheet = readStoredZipEntries(output).get("xl/worksheets/sheet2.xml").toString("utf8");
+    const sheet = readZipEntries(output).get("xl/worksheets/sheet2.xml").toString("utf8");
     expect(sheet).toContain('<c r="A2" t="inlineStr">');
     expect(sheet).toContain('>9007199254740992</t>');
     expect(sheet).toContain('<c r="B2" t="inlineStr">');

@@ -1,7 +1,12 @@
 // Product-local stored-ZIP writer aligned with miku-ms-office-core 0.6.0.
 // This module is deliberately independent from XLSX and OPC package assembly.
 
-import { open, stat } from "node:fs/promises";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdtemp, open, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { createDeflateRaw, deflateRawSync } from "node:zlib";
 
 export interface StoredZipMemoryEntry {
   path: string;
@@ -35,10 +40,25 @@ interface PreparedFileEntry {
 
 type PreparedEntry = PreparedMemoryEntry | PreparedFileEntry;
 
+interface PreparedDeflatedMemoryEntry extends PreparedMemoryEntry {
+  compressedData: Uint8Array;
+  compressedSize: number;
+}
+
+interface PreparedDeflatedFileEntry extends PreparedFileEntry {
+  compressedFilePath: string;
+  compressedSize: number;
+}
+
+type PreparedDeflatedEntry = PreparedDeflatedMemoryEntry | PreparedDeflatedFileEntry;
+
 const ZIP32_MAX_ENTRY_COUNT = 0xffff;
 const ZIP32_MAX_VALUE = 0xffffffff;
 const ZIP_MAX_PATH_BYTES = 0xffff;
 const FILE_CHUNK_SIZE = 64 * 1024;
+const DEFLATE_COMPRESSION_LEVEL = 9;
+const ZIP_METHOD_STORE = 0;
+const ZIP_METHOD_DEFLATE = 8;
 
 const encoder = new TextEncoder();
 const crcTable = new Uint32Array(256);
@@ -126,36 +146,49 @@ function encodedPath(path: string): Uint8Array {
   return name;
 }
 
-function localHeader(path: string, crc: number, size: number): Uint8Array {
+function localHeader(
+  path: string,
+  compressionMethod: number,
+  crc: number,
+  compressedSize: number,
+  uncompressedSize: number
+): Uint8Array {
   const name = encodedPath(path);
   const local = new Uint8Array(30 + name.length);
   writeUint32(local, 0, 0x04034b50);
   writeUint16(local, 4, 20);
   writeUint16(local, 6, 0x0800);
-  writeUint16(local, 8, 0);
+  writeUint16(local, 8, compressionMethod);
   writeUint16(local, 10, 0);
   writeUint16(local, 12, 0x0021);
   writeUint32(local, 14, crc);
-  writeUint32(local, 18, size);
-  writeUint32(local, 22, size);
+  writeUint32(local, 18, compressedSize);
+  writeUint32(local, 22, uncompressedSize);
   writeUint16(local, 26, name.length);
   local.set(name, 30);
   return local;
 }
 
-function centralHeader(path: string, crc: number, size: number, localOffset: number): Uint8Array {
+function centralHeader(
+  path: string,
+  compressionMethod: number,
+  crc: number,
+  compressedSize: number,
+  uncompressedSize: number,
+  localOffset: number
+): Uint8Array {
   const name = encodedPath(path);
   const central = new Uint8Array(46 + name.length);
   writeUint32(central, 0, 0x02014b50);
   writeUint16(central, 4, 20);
   writeUint16(central, 6, 20);
   writeUint16(central, 8, 0x0800);
-  writeUint16(central, 10, 0);
+  writeUint16(central, 10, compressionMethod);
   writeUint16(central, 12, 0);
   writeUint16(central, 14, 0x0021);
   writeUint32(central, 16, crc);
-  writeUint32(central, 20, size);
-  writeUint32(central, 24, size);
+  writeUint32(central, 20, compressedSize);
+  writeUint32(central, 24, uncompressedSize);
   writeUint16(central, 28, name.length);
   writeUint32(central, 42, localOffset);
   central.set(name, 46);
@@ -199,10 +232,60 @@ export function writeStoredZip(entries: StoredZipMemoryEntry[]): Uint8Array {
 
   for (const entry of prepared) {
     assertZip32Value(localOffset, "ZIP local entry offset");
-    const local = localHeader(entry.path, entry.crc, entry.size);
-    centralParts.push(centralHeader(entry.path, entry.crc, entry.size, localOffset));
+    const local = localHeader(entry.path, ZIP_METHOD_STORE, entry.crc, entry.size, entry.size);
+    centralParts.push(
+      centralHeader(entry.path, ZIP_METHOD_STORE, entry.crc, entry.size, entry.size, localOffset)
+    );
     localParts.push(local, entry.data);
     localOffset += local.length + entry.size;
+  }
+
+  const centralDirectory = concatBytes(centralParts);
+  const end = endOfCentralDirectory(prepared.length, centralDirectory.length, localOffset);
+  return concatBytes([...localParts, centralDirectory, end]);
+}
+
+function prepareDeflatedMemoryEntries(
+  entries: StoredZipMemoryEntry[]
+): PreparedDeflatedMemoryEntry[] {
+  return prepareMemoryEntries(entries).map((entry) => {
+    const compressedData = deflateRawSync(entry.data, { level: DEFLATE_COMPRESSION_LEVEL });
+    assertZip32Value(compressedData.length, `ZIP compressed entry size for ${entry.path}`);
+    return {
+      ...entry,
+      compressedData,
+      compressedSize: compressedData.length
+    };
+  });
+}
+
+export function writeDeflatedZip(entries: StoredZipMemoryEntry[]): Uint8Array {
+  const prepared = prepareDeflatedMemoryEntries(entries);
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let localOffset = 0;
+
+  for (const entry of prepared) {
+    assertZip32Value(localOffset, "ZIP local entry offset");
+    const local = localHeader(
+      entry.path,
+      ZIP_METHOD_DEFLATE,
+      entry.crc,
+      entry.compressedSize,
+      entry.size
+    );
+    centralParts.push(
+      centralHeader(
+        entry.path,
+        ZIP_METHOD_DEFLATE,
+        entry.crc,
+        entry.compressedSize,
+        entry.size,
+        localOffset
+      )
+    );
+    localParts.push(local, entry.compressedData);
+    localOffset += local.length + entry.compressedSize;
   }
 
   const centralDirectory = concatBytes(centralParts);
@@ -263,6 +346,56 @@ async function copyFileToSink(filePath: string, sink: StoredZipSink): Promise<vo
   }
 }
 
+async function deflateFile(inputPath: string, outputPath: string): Promise<number> {
+  await pipeline(
+    createReadStream(inputPath, { highWaterMark: FILE_CHUNK_SIZE }),
+    createDeflateRaw({ level: DEFLATE_COMPRESSION_LEVEL }),
+    createWriteStream(outputPath)
+  );
+  const details = await stat(outputPath);
+  assertZip32Value(details.size, `ZIP compressed entry size for ${inputPath}`);
+  return details.size;
+}
+
+async function prepareDeflatedEntries(
+  entries: StoredZipEntry[],
+  directory: string
+): Promise<PreparedDeflatedEntry[]> {
+  assertEntryCount(entries.length);
+  const prepared: PreparedDeflatedEntry[] = [];
+  for (const [index, entry] of entries.entries()) {
+    const entryPath = normalizeStoredZipPath(entry.path);
+    if ("data" in entry) {
+      const data = typeof entry.data === "string" ? encoder.encode(entry.data) : entry.data;
+      assertZip32Value(data.length, `ZIP entry size for ${entry.path}`);
+      const compressedData = deflateRawSync(data, { level: DEFLATE_COMPRESSION_LEVEL });
+      assertZip32Value(compressedData.length, `ZIP compressed entry size for ${entry.path}`);
+      prepared.push({
+        path: entryPath,
+        data,
+        size: data.length,
+        crc: crc32(data),
+        compressedData,
+        compressedSize: compressedData.length
+      });
+      continue;
+    }
+    const details = await stat(entry.filePath);
+    assertZip32Value(details.size, `ZIP entry size for ${entry.path}`);
+    const compressedFilePath = join(directory, `${index}.deflate`);
+    const compressedSize = await deflateFile(entry.filePath, compressedFilePath);
+    prepared.push({
+      path: entryPath,
+      filePath: entry.filePath,
+      size: details.size,
+      crc: await fileCrc32(entry.filePath),
+      compressedFilePath,
+      compressedSize
+    });
+  }
+  return prepared.sort((left, right) => comparePaths(left.path, right.path));
+}
+
 export async function writeStoredZipToSink(entries: StoredZipEntry[], sink: StoredZipSink): Promise<void> {
   const prepared = await prepareEntries(entries);
   const centralParts: Uint8Array[] = [];
@@ -270,11 +403,13 @@ export async function writeStoredZipToSink(entries: StoredZipEntry[], sink: Stor
 
   for (const entry of prepared) {
     assertZip32Value(localOffset, "ZIP local entry offset");
-    const local = localHeader(entry.path, entry.crc, entry.size);
+    const local = localHeader(entry.path, ZIP_METHOD_STORE, entry.crc, entry.size, entry.size);
     await sink.write(local);
     if ("data" in entry) await sink.write(entry.data);
     else await copyFileToSink(entry.filePath, sink);
-    centralParts.push(centralHeader(entry.path, entry.crc, entry.size, localOffset));
+    centralParts.push(
+      centralHeader(entry.path, ZIP_METHOD_STORE, entry.crc, entry.size, entry.size, localOffset)
+    );
     localOffset += local.length + entry.size;
   }
 
@@ -299,5 +434,66 @@ export async function writeStoredZipFile(outputPath: string, entries: StoredZipE
     });
   } finally {
     await output.close();
+  }
+}
+
+export async function writeDeflatedZipFile(
+  outputPath: string,
+  entries: StoredZipEntry[]
+): Promise<void> {
+  const directory = await mkdtemp(join(tmpdir(), "miku-json2xlsx-deflate-"));
+  const output = await open(outputPath, "w");
+  try {
+    const prepared = await prepareDeflatedEntries(entries, directory);
+    const centralParts: Uint8Array[] = [];
+    let localOffset = 0;
+    const sink: StoredZipSink = {
+      async write(data) {
+        let offset = 0;
+        while (offset < data.length) {
+          const { bytesWritten } = await output.write(data, offset, data.length - offset);
+          if (bytesWritten === 0) {
+            throw new Error(`Unable to make progress writing ZIP output: ${outputPath}`);
+          }
+          offset += bytesWritten;
+        }
+      }
+    };
+
+    for (const entry of prepared) {
+      assertZip32Value(localOffset, "ZIP local entry offset");
+      const local = localHeader(
+        entry.path,
+        ZIP_METHOD_DEFLATE,
+        entry.crc,
+        entry.compressedSize,
+        entry.size
+      );
+      await sink.write(local);
+      if ("compressedData" in entry) await sink.write(entry.compressedData);
+      else await copyFileToSink(entry.compressedFilePath, sink);
+      centralParts.push(
+        centralHeader(
+          entry.path,
+          ZIP_METHOD_DEFLATE,
+          entry.crc,
+          entry.compressedSize,
+          entry.size,
+          localOffset
+        )
+      );
+      localOffset += local.length + entry.compressedSize;
+    }
+
+    const centralDirectory = concatBytes(centralParts);
+    const end = endOfCentralDirectory(prepared.length, centralDirectory.length, localOffset);
+    await sink.write(centralDirectory);
+    await sink.write(end);
+  } finally {
+    try {
+      await output.close();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 }

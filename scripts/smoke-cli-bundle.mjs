@@ -2,6 +2,25 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { inflateRawSync } from "node:zlib";
+
+function readZipContents(archive) {
+  const contents = [];
+  let offset = 0;
+  while (offset + 30 <= archive.length && archive.readUInt32LE(offset) === 0x04034b50) {
+    const compression = archive.readUInt16LE(offset + 8);
+    const compressedSize = archive.readUInt32LE(offset + 18);
+    const nameLength = archive.readUInt16LE(offset + 26);
+    const extraLength = archive.readUInt16LE(offset + 28);
+    const dataStart = offset + 30 + nameLength + extraLength;
+    const compressed = archive.subarray(dataStart, dataStart + compressedSize);
+    if (compression === 0) contents.push(compressed);
+    else if (compression === 8) contents.push(inflateRawSync(compressed));
+    else throw new Error(`Unsupported ZIP compression method in bundle smoke: ${compression}`);
+    offset = dataStart + compressedSize;
+  }
+  return Buffer.concat(contents);
+}
 
 const cliBundle = path.resolve("bundle/miku-json2xlsx.mjs");
 
@@ -47,7 +66,7 @@ if (
 ) {
   throw new Error("CLI bundle convert returned an unexpected result.");
 }
-if (!readFileSync(outputPath).includes(Buffer.from("README"))) {
+if (!readZipContents(readFileSync(outputPath)).includes(Buffer.from("README"))) {
   throw new Error("CLI bundle convert did not generate the README cover sheet.");
 }
 

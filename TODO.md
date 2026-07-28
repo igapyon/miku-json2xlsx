@@ -6,6 +6,17 @@
 #21、#22に対応する実装、文書、テストが含まれる。GitHub上の正式な完了状態は、PRのmergeと
 各Issueを正本として確認する。
 
+## 現在の作業
+
+- [Issue #27: version 0.5.0 XLSXの決定的なDEFLATE圧縮](https://github.com/igapyon/miku-json2xlsx/issues/27)
+  - 実装、unit test、E2E、bundle smoke、semantic roundtrip、core 0.6.0 stored-ZIP互換検証済み
+  - [Issue #25](https://github.com/igapyon/miku-json2xlsx/issues/25)はcore版streaming ZIP APIへの
+    将来置換を扱うため、このDEFLATE導入とは分離する
+
+## 継続課題
+
+- [Issue #25: miku-ms-office-coreのstreaming ZIP API採用後にproduct-local実装を置換する](https://github.com/igapyon/miku-json2xlsx/issues/25)
+
 ## 実装済みスコープ
 
 - [Issue #1: CLI基盤と決定的な変換実行契約](https://github.com/igapyon/miku-json2xlsx/issues/1)
