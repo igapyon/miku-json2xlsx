@@ -13,6 +13,8 @@ JSON / JSONLのruntime入力API、入力構造を調べる`inspect`、mapping設
 型変換、unsafe integer、数式注入対策、Excel上限は構造化diagnosticとして報告します。
 JSONLはmappingを列契約として逐次読み取りし、入力全件や完成XLSXをメモリへ保持せず変換します。
 `--mapping`を省略したJSONLファイルは一度事前走査して列を確定し、二度目の逐次読込で変換します。
+生成XLSXのZIP entryはDEFLATE圧縮します。大きなworksheetは一時file経由で
+ストリーミング圧縮し、完成worksheetや完成XLSX全体をメモリへ保持しません。
 
 0.x期間中はmapping、CLI/runtime API、diagnostic、workbook構造が変更される可能性があります。
 元データとmappingを保持し、生成XLSXを確認して利用してください。詳細と安定版への移行条件は

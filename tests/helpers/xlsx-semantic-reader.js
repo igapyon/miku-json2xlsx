@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 
 function xmlText(value) {
   return value
@@ -15,25 +16,51 @@ function attributes(source) {
   );
 }
 
-export function readStoredZipEntries(path) {
+export function readZipEntries(path) {
   const data = readFileSync(path);
   const entries = new Map();
   let offset = 0;
   while (offset + 30 <= data.length && data.readUInt32LE(offset) === 0x04034b50) {
     const compression = data.readUInt16LE(offset + 8);
-    if (compression !== 0) throw new Error("The semantic test reader supports stored ZIP entries only.");
     const compressedSize = data.readUInt32LE(offset + 18);
     const nameLength = data.readUInt16LE(offset + 26);
     const extraLength = data.readUInt16LE(offset + 28);
     const nameStart = offset + 30;
     const dataStart = nameStart + nameLength + extraLength;
+    const compressed = data.subarray(dataStart, dataStart + compressedSize);
+    const content = compression === 0
+      ? compressed
+      : compression === 8
+        ? inflateRawSync(compressed)
+        : undefined;
+    if (!content) throw new Error(`Unsupported ZIP compression method: ${compression}`);
     entries.set(
       data.subarray(nameStart, nameStart + nameLength).toString("utf8"),
-      data.subarray(dataStart, dataStart + compressedSize).toString("utf8")
+      content.toString("utf8")
     );
     offset = dataStart + compressedSize;
   }
   return entries;
+}
+
+export function readZipCompressionMethods(path) {
+  const data = readFileSync(path);
+  const methods = [];
+  let offset = 0;
+  while (offset + 30 <= data.length && data.readUInt32LE(offset) === 0x04034b50) {
+    const compression = data.readUInt16LE(offset + 8);
+    const compressedSize = data.readUInt32LE(offset + 18);
+    const nameLength = data.readUInt16LE(offset + 26);
+    const extraLength = data.readUInt16LE(offset + 28);
+    const nameStart = offset + 30;
+    const dataStart = nameStart + nameLength + extraLength;
+    methods.push({
+      path: data.subarray(nameStart, nameStart + nameLength).toString("utf8"),
+      compression
+    });
+    offset = dataStart + compressedSize;
+  }
+  return methods;
 }
 
 function readCell(tag, body) {
@@ -60,7 +87,7 @@ function readWorksheet(xml) {
 }
 
 export function readXlsxSemantics(path) {
-  const entries = readStoredZipEntries(path);
+  const entries = readZipEntries(path);
   const workbook = entries.get("xl/workbook.xml");
   const relationships = entries.get("xl/_rels/workbook.xml.rels");
   if (!workbook || !relationships) throw new Error("Workbook parts are missing.");

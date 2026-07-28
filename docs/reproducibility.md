@@ -35,8 +35,13 @@ XLSXはZIP containerとXML partsから構成されるため、内容に関係し
 `miku-md2xlsx 0.9.5` の「低レベルOffice package基盤とproduct固有XLSX XMLを分離する」
 構成を参照している。ZIP entryはpath順に固定し、timestampは1980-01-01 00:00:00へ固定する。
 core propertiesへ実行時刻を含めない。同じfixtureとmappingによるbyte hash一致を検証する。
-memory entryのbyte互換fixture、直接core runtimeと比較する再現手順、file-backed entryと
-async sinkの制約は[streaming-zip-portability.md](./streaming-zip-portability.md)に固定する。
+core 0.6.0との互換検証用store APIは維持し、生成XLSXはNode.jsのraw DEFLATE level 9で
+全entryを圧縮する。memory entryのbyte互換fixture、直接core runtimeと比較する再現手順、
+file-backed entry、DEFLATE一時file、およびasync sinkの制約は
+[streaming-zip-portability.md](./streaming-zip-portability.md)に固定する。
+DEFLATE byte列はNode.jsが同梱するzlib実装にも依存するため、byte単位の再現性は同じ
+Node.js / zlib環境で検証する。異なるruntime間ではsemantic一致を必須とし、byte一致は
+対象runtimeの組合せごとに検証する。
 
 左端の`README`カバーには入力basename、入力形式、mapping basename、generator versionを含める。
 絶対path、親directory、username、生成日時は含めない。したがって、異なる入力basenameまたは
@@ -59,7 +64,7 @@ optionの組ではbyte一致を検証する。形式が異なるJSON配列とJSO
 - 同一入力、mapping、metadata、optionによるartifactがbyte単位で一致する
 - 対象外とした可変metadataが文書化された範囲を超えていない
 
-通常のunit testは、このproductが生成する限定されたstored-ZIP/OOXMLを小さなtest helperで
+通常のunit testは、このproductが生成する限定されたDEFLATE-ZIP/OOXMLを小さなtest helperで
 再読込する。加えて`npm run test:semantic-roundtrip`は、独立した`miku-xlsx2md`の
 DOM parser経路で生成XLSXをMarkdownへ戻し、sheet順、table範囲、代表値を検証する。
 この追加検証は`MIKU_XLSX2MD_CLI`、または`workplace/miku-xlsx2md`のupstream CLIを使い、

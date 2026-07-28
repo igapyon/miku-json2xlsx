@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  readStoredZipEntries,
+  readZipCompressionMethods,
+  readZipEntries,
   readXlsxSemantics,
   rowValues
 } from "./helpers/xlsx-semantic-reader.js";
@@ -45,6 +46,13 @@ describe("end-to-end JSON to XLSX contract", () => {
       "EXCEL_FORMULA_INJECTION_PREVENTED",
       "CONVERSION_TYPE_COERCED"
     ]);
+    expect(readZipCompressionMethods(output)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "xl/workbook.xml", compression: 8 }),
+        expect.objectContaining({ path: "xl/worksheets/sheet1.xml", compression: 8 })
+      ])
+    );
+    expect(readZipCompressionMethods(output).every(({ compression }) => compression === 8)).toBe(true);
 
     const workbook = readXlsxSemantics(output);
     expect(workbook.sheets.map(({ name }) => name)).toEqual(["README", "Records", "Tags", "Orders"]);
@@ -112,7 +120,7 @@ describe("end-to-end JSON to XLSX contract", () => {
       ["B-1", 7, 2, 1, 2],
       ["B-2", 8.25, 2, 2, 2]
     ]);
-    const entries = readStoredZipEntries(output);
+    const entries = readZipEntries(output);
     expect(entries.get("xl/worksheets/sheet1.xml")).not.toContain("<f>");
     expect(entries.get("xl/worksheets/sheet2.xml")).not.toContain("<f>");
     expect([...entries.keys()].some((path) => path.includes("externalLink"))).toBe(false);

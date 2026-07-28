@@ -1,5 +1,26 @@
 # Development Log
 
+## 2026-07-28 XLSX DEFLATE Compression
+
+### Scope
+
+- version 0.5.0
+- GitHub Issue #27
+- core版streaming ZIP APIへの将来置換を扱うIssue #25とは分離する
+
+### Adopted decisions and verification
+
+- core 0.6.0互換検証用のstored-ZIP APIを維持したまま、決定的なraw DEFLATE level 9 APIを追加した
+- memory変換とJSONL streaming変換のOffice ZIP adapterをDEFLATEへ切り替えた
+- file-backed worksheetは64 KiB streamで一時raw-DEFLATE fileへ圧縮し、完成worksheetと
+  完成XLSXをメモリへ保持しない
+- test用ZIP readerをstoreとDEFLATEの両方式へ対応させ、圧縮方式、展開内容、byte再現性を検証した
+- `miku-xlsx2md 1.3.0`によるsemantic roundtripを確認した
+- `miku-ms-office-core 0.6.0` Release assetのSHA-256を検証し、stored-ZIP互換caseが
+  byte単位で一致することを確認した
+- 10,000件と100,000件のJSONL benchmarkを再測定し、stored版よりXLSX出力が
+  いずれも約90%小さくなることを確認した
+
 ## 2026-07-27 Automatic Mapping
 
 - `--mapping`指定時は手動mapping、省略時は自動mappingとする変換モードを定義した

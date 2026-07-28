@@ -2,11 +2,14 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inflateRawSync } from "node:zlib";
 
 import { describe, expect, it } from "vitest";
 
 import {
   normalizeStoredZipPath,
+  writeDeflatedZip,
+  writeDeflatedZipFile,
   writeStoredZip,
   writeStoredZipFile,
   writeStoredZipToSink
@@ -25,6 +28,19 @@ function fixtureEntries(entries) {
 
 function sha256(data) {
   return createHash("sha256").update(data).digest("hex");
+}
+
+function readFirstEntry(data) {
+  const compression = data.readUInt16LE(8);
+  const compressedSize = data.readUInt32LE(18);
+  const nameLength = data.readUInt16LE(26);
+  const extraLength = data.readUInt16LE(28);
+  const dataStart = 30 + nameLength + extraLength;
+  const compressed = data.subarray(dataStart, dataStart + compressedSize);
+  return {
+    compression,
+    content: compression === 8 ? inflateRawSync(compressed) : compressed
+  };
 }
 
 describe("stored ZIP compatibility", () => {
@@ -73,6 +89,40 @@ describe("stored ZIP compatibility", () => {
         { path: "[Content_Types].xml", data: "types" }
       ]);
       expect(await readFile(output)).toEqual(Buffer.from(expected));
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("writes deterministic DEFLATE memory entries", () => {
+    const entries = [{ path: "xl/worksheets/sheet1.xml", data: "repeat ".repeat(1000) }];
+    const first = Buffer.from(writeDeflatedZip(entries));
+    const second = Buffer.from(writeDeflatedZip(entries));
+    const entry = readFirstEntry(first);
+
+    expect(first).toEqual(second);
+    expect(entry.compression).toBe(8);
+    expect(entry.content.toString("utf8")).toBe(entries[0].data);
+    expect(first.length).toBeLessThan(Buffer.byteLength(entries[0].data));
+  });
+
+  it("compresses file-backed entries without buffering the source file", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "miku-json2xlsx-deflated-zip-"));
+    try {
+      const input = join(directory, "worksheet.xml");
+      const output = join(directory, "package.zip");
+      const data = Buffer.from("worksheet-content ".repeat(10_000));
+      await writeFile(input, data);
+
+      await writeDeflatedZipFile(output, [
+        { path: "xl/worksheets/sheet1.xml", filePath: input }
+      ]);
+
+      const archive = await readFile(output);
+      const entry = readFirstEntry(archive);
+      expect(entry.compression).toBe(8);
+      expect(entry.content).toEqual(data);
+      expect(archive.length).toBeLessThan(data.length);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
